@@ -4,6 +4,10 @@ Kenshi40K gives handheld crossbows automatic fire at three shots per simulation 
 
 ## Build and install
 
+To build on GitHub, open **Actions → Build Kenshi40K → Run workflow**. Leave the version blank to use `mod/meitou.json`, or enter a three-part version for the package. Download `Kenshi40K-<version>.zip` from the run's **Artifacts** section and extract its `Kenshi40K` folder into Kenshi's `mods` folder.
+
+### Local build
+
 1. With the .NET 11 SDK, run `dotnet build -c Release`. The project uses the MeitouClient 0.27.0 reference package.
 2. Create a folder named `Kenshi40K` inside Kenshi's `mods` folder. Copy `Kenshi40K.dll`, `Kenshi40K.mod`, `meitou.json` and `lasgun-shot.wav` from `bin/Release/net11.0` into that folder. The empty FCS data file lets the launcher recognize the code mod.
 3. Enable Kenshi40K in Meitou Launcher and launch MeitouClient 0.27.0.

@@ -1,10 +1,10 @@
-name: Build NUE mod
+name: Build Kenshi40K
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Mod version for this ZIP (blank uses meitou/Unified/meitou.json)
+        description: 'Mod version for the ZIP (blank uses mod/meitou.json)'
         required: false
         type: string
 
@@ -15,8 +15,6 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 15
-    env:
-      MEITOU_MINIMUM: '0.26.0'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,127 +24,47 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
-      - name: Fetch Meitou build references
-        id: meitou
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
-          $releaseApi = 'https://api.github.com/repos/VlcekM/MeitouClient/releases'
-          $candidates = for ($page = 1; ; $page++) {
-            $releases = @(Invoke-RestMethod -Headers $headers -Uri "${releaseApi}?per_page=100&page=$page" | ForEach-Object { $_ })
-            foreach ($entry in $releases) {
-              if ($entry.draft -or !$entry.published_at -or $entry.tag_name -cnotmatch '^v(?<core>\d+\.\d+\.\d+)(?:-nightly\.\d{8}(?:\.\d+)?)?$') { continue }
-              if ([version]$Matches.core -lt [version]$env:MEITOU_MINIMUM) { continue }
-              $version = $entry.tag_name.Substring(1)
-              if ($entry.assets.name -ccontains "Meitou-$version-win-x64.zip") { $entry }
-            }
-            if ($releases.Count -lt 100) { break }
-          }
-          $release = $candidates | Sort-Object { [DateTimeOffset]$_.published_at } -Descending | Select-Object -First 1
-          if (!$release) { throw "No published Windows x64 build of MeitouClient $env:MEITOU_MINIMUM or newer was found." }
-          $clientVersion = $release.tag_name.Substring(1)
-          $asset = "Meitou-$clientVersion-win-x64.zip"
-          $releaseAssets = @($release.assets | Where-Object name -CEQ $asset)
-          if ($releaseAssets.Count -ne 1) { throw "Expected exactly one $asset on release v$clientVersion." }
-          $published = $releaseAssets[0]
-          if ($published.digest -notmatch '^sha256:(?<hash>[a-f0-9]{64})$') {
-            throw "GitHub did not publish a SHA-256 digest for $asset."
-          }
-          $expectedHash = $Matches.hash
-          $archive = Join-Path $env:RUNNER_TEMP $asset
-          $url = "https://github.com/VlcekM/MeitouClient/releases/download/v$clientVersion/$asset"
-          curl.exe --fail --location --silent --show-error --retry 3 --output $archive $url
-          if ($LASTEXITCODE -ne 0) { throw "Could not download $asset." }
-          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expectedHash) {
-            throw "SHA-256 mismatch for $asset."
-          }
-          $expanded = Join-Path $env:RUNNER_TEMP 'meitou-references'
-          Expand-Archive -LiteralPath $archive -DestinationPath $expanded
-          $clients = @(Get-ChildItem -LiteralPath $expanded -Filter MeitouClient.dll -File -Recurse)
-          if ($clients.Count -ne 1) { throw "Expected exactly one MeitouClient.dll in $asset." }
-          $references = $clients[0].Directory.FullName
-          foreach ($dll in 'MeitouClient.dll','Meitou.Core.dll','Meitou.Simulation.dll','Meitou.Data.dll','0Harmony.dll') {
-            if (!(Test-Path -LiteralPath (Join-Path $references $dll) -PathType Leaf)) { throw "Missing $dll." }
-          }
-          "directory=$references" >> $env:GITHUB_OUTPUT
-          "version=$clientVersion" >> $env:GITHUB_OUTPUT
-
-      - name: Build and verify the mod ZIP
+      - name: Build and package Kenshi40K
         id: package
         shell: pwsh
         env:
-          MEITOU_DIR: ${{ steps.meitou.outputs.directory }}
-          MEITOU_VERSION: ${{ steps.meitou.outputs.version }}
           REQUESTED_VERSION: ${{ inputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $manifestPath = 'meitou/Unified/meitou.json'
-          $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-          if ($manifest.gameVersion -ne ">=${env:MEITOU_MINIMUM}") {
-            throw "The manifest minimum gameVersion must match the workflow's supported baseline."
-          }
+          $manifest = Get-Content -LiteralPath 'mod/meitou.json' -Raw | ConvertFrom-Json
           $version = ([string]$env:REQUESTED_VERSION).Trim()
-          if ($version.Length -eq 0) { $version = $manifest.version }
+          if (!$version) { $version = $manifest.version }
           if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
-            throw 'Enter a three-part mod version such as 0.1.8.'
+            throw 'Enter a three-part mod version such as 0.3.0.'
           }
 
-          $compiled = Join-Path $env:RUNNER_TEMP 'nue-compiled'
-          dotnet build 'meitou/Unified/Unified.csproj' --configuration Release --output $compiled --nologo "-p:MeitouDir=$env:MEITOU_DIR" "-p:Version=$version"
-          if ($LASTEXITCODE -ne 0) { throw 'NUE compilation failed.' }
-          $dll = Join-Path $compiled 'Nue.Unified.dll'
-          if ([Reflection.AssemblyName]::GetAssemblyName($dll).Version.ToString() -ne "$version.0") {
-            throw 'The assembly version does not match the requested mod version.'
+          $output = Join-Path $env:RUNNER_TEMP 'kenshi40k-build'
+          dotnet build 'Kenshi40K.csproj' --configuration Release --output $output --nologo "-p:Version=$version"
+          if ($LASTEXITCODE -ne 0) { throw 'Kenshi40K compilation failed.' }
+
+          $stage = Join-Path $env:RUNNER_TEMP 'kenshi40k-package/Kenshi40K'
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          $files = @('Kenshi40K.dll', 'Kenshi40K.mod', 'lasgun-shot.wav', 'meitou.json')
+          foreach ($file in $files) {
+            Copy-Item -LiteralPath (Join-Path $output $file) -Destination $stage
           }
 
-          $mod = 'NUE (Native UI Enhancement)'
-          $stage = Join-Path $env:RUNNER_TEMP "nue-package/$mod"
-          New-Item -ItemType Directory -Path $stage | Out-Null
-          Copy-Item -LiteralPath @("$mod/$mod.mod", "$mod/_$mod.img", "$mod/_$mod.info", "$mod/gui", "$mod/locale") -Destination $stage -Recurse
-          Copy-Item -LiteralPath @($dll, 'meitou/InventoryAvatar/InventoryInspection.layout') -Destination $stage
-          $masterTheme = Join-Path $stage 'gui/gfx/Skimsands'
-          $masterTextures = @(Get-ChildItem -LiteralPath $masterTheme -File -Filter '*.png')
           $manifest.version = $version
           $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $stage 'meitou.json') -Encoding utf8
-
-          $beta = '# beta dlls build'
-          New-Item -ItemType Directory -Force -Path $beta | Out-Null
-          $relativeZip = "$beta/NUE-Unified-$version.zip"
-          $zipPath = Join-Path $env:GITHUB_WORKSPACE $relativeZip
-          # The checkout can already contain a historical ZIP with this version.
+          $zipPath = Join-Path $env:RUNNER_TEMP "Kenshi40K-$version.zip"
           Compress-Archive -LiteralPath $stage -DestinationPath $zipPath -CompressionLevel Optimal -Force
           $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
           try {
-            foreach ($file in "$mod.mod",'meitou.json','Nue.Unified.dll','InventoryInspection.layout','gui/gfx/Skimsands/Desert.png','gui/gfx/Skimsands/Swamp.png','gui/gfx/Skimsands/nue_skill_xp.png') {
-              if (!$zip.GetEntry("$mod/$file")) { throw "The package is missing $file." }
+            foreach ($file in $files) {
+              $entry = $zip.GetEntry("Kenshi40K/$file")
+              if (!$entry -or $entry.Length -eq 0) { throw "The ZIP is missing $file or the file is empty." }
             }
-            foreach ($texture in $masterTextures) {
-              $file = "gui/gfx/Skimsands/$($texture.Name)"
-              if (!$zip.GetEntry("$mod/$file")) { throw "The package is missing $file." }
-              if ($zip.GetEntry("$mod/gui/gfx/$($texture.Name)") -or $zip.GetEntry("$mod/$($texture.Name)")) {
-                throw "The package contains a copy of $file outside Skimsands."
-              }
-            }
-            foreach ($locale in 'de_DE','es_ES','fr_FR','it_IT','ja_JP','ko_KR','pt_BR','ru_RU','zh_CN') {
-              $catalog = "locale/$locale/LC_MESSAGES/nue.po"
-              if (!$zip.GetEntry("$mod/$catalog")) { throw "The package is missing $catalog." }
-            }
-            $languageOverrides = $zip.Entries | Where-Object FullName -Match '/locale/[^/]+/(LC_MESSAGES/main\.mo|[^/]+\.translation)$'
-            if ($languageOverrides) { throw 'The NUE package contains a game-wide language override.' }
-            $assemblies = @($zip.Entries | Where-Object Name -Like '*.dll')
-            if ($assemblies.Count -ne 1) { throw 'The ZIP should contain only the NUE assembly.' }
           } finally {
             $zip.Dispose()
           }
           "path=$($zipPath.Replace('\','/'))" >> $env:GITHUB_OUTPUT
-          $digest = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash
-          "Built NUE $version for MeitouClient $env:MEITOU_VERSION" >> $env:GITHUB_STEP_SUMMARY
-          "SHA-256: $digest" >> $env:GITHUB_STEP_SUMMARY
 
-      - name: Upload the installable ZIP
+      - name: Upload installable ZIP
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.package.outputs.path }}

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Numerics;
 using System.Reflection.Emit;
 using HarmonyLib;
@@ -16,16 +17,26 @@ public sealed class LasgunMod : IMod, IModDataPhase
     private const string ShotSound = "Lasgun/lasgun-shot.wav";
     private const string MuzzleFlash = "Kenshi40K_LasgunMuzzleFlash";
     // Measured from the packaged mesh in the crossbow hand attachment's local coordinates.
-    private static readonly Vector3 MuzzleOffset = new(0f, 10.3f, 2.2f);
+    private static readonly Vector3 MuzzleOffset = new(2.2f, 10.3f, 0f);
     private static ModContext? audioContext;
-    private static readonly ConcurrentDictionary<(int Id, CharacterId Shooter), byte> LasgunShots = new();
-    private static readonly ConcurrentQueue<(CharacterId Shooter, Vector3 Position)> MuzzleFlashes = new();
+    private static readonly ConcurrentQueue<VisualShot> PendingShots = new();
+
+    private readonly record struct VisualShot(int Id, CharacterId Shooter, Vector3 Origin, Vector3 Direction);
+
+    private sealed class VisibleTrail(VisualShot shot)
+    {
+        public VisualShot Shot { get; } = shot;
+        public long Started { get; } = Stopwatch.GetTimestamp();
+        public bool ReachedProjectile { get; set; }
+        public bool Finished { get; set; }
+        public EffectAnchor At(Vector3 point) => EffectAnchor.Tracked($"lasgun-{Shot.Id}", point);
+    }
 
     private static readonly TrailStyle Laser = new()
     {
         // The ribbon covers the halo. The texture concentrates brightness along its axis.
-        Width = 1.15f,
-        EndWidth = 0.46f,
+        Width = 1.75f,
+        EndWidth = 0.72f,
         Seconds = 0.75f,
         Colour = new Vector4(4f, 1.9f, 1.5f, 1f),
         EndColour = new Vector4(3.2f, 0.72f, 0.50f, 0f),
@@ -60,35 +71,78 @@ public sealed class LasgunMod : IMod, IModDataPhase
             AccessTools.Method(typeof(StatGetter), nameof(StatGetter.Get)),
             postfix: new HarmonyMethod(typeof(LasgunMod), nameof(RemoveCrossbowPenalty)));
 
-        context.AddFrame(_ =>
-        {
-            for (int i = 0; i < 16 && MuzzleFlashes.TryDequeue(out var flash); i++)
-            {
-                if (!context.HasEffect(MuzzleFlash)) continue;
+        InstallShotVisuals(context);
+    }
 
-                var muzzle = EffectAnchor.Bone(flash.Shooter, "Bip01 Prop2", MuzzleOffset);
-                var position = context.DrawnAt(muzzle) ?? flash.Position;
-                context.PlayEffect(MuzzleFlash, position, seconds: 0.06f, tint: new Vector3(3.5f, 2.5f, 2f));
+    private static void InstallShotVisuals(ModContext context)
+    {
+        var trails = new List<VisibleTrail>();
+        var endpoints = new Dictionary<(int Id, CharacterId Shooter), (Vector3 Position, bool Body)>();
+        context.AddCombatHitFeed(hits =>
+        {
+            foreach (var hit in hits)
+            {
+                if (hit.Source == CombatHitSource.Projectile)
+                    endpoints[(hit.Sequence, hit.Attacker)] = (hit.VictimPosition + Vector3.UnitY * 9f, true);
             }
         });
-
         context.AddProjectileFeed(shots =>
         {
             foreach (var shot in shots)
             {
-                var anchor = EffectAnchor.Projectile(shot.Id);
-                switch (shot.Change)
+                if (shot.Change == ProjectileChange.Landed)
+                    endpoints.TryAdd((shot.Id, shot.Shooter), (shot.Position, false));
+            }
+        });
+        context.AddFrame(_ =>
+        {
+            for (int i = trails.Count - 1; i >= 0; i--)
+            {
+                var trail = trails[i];
+                var shot = trail.Shot;
+                if (trail.Finished)
                 {
-                    case ProjectileChange.Fired when shot.Speed > 0 &&
-                        LasgunShots.TryUpdate((shot.Id, shot.Shooter), 1, 0):
-                        context.KeepTrail(anchor, Laser, seconds: 8f);
-                        break;
-                    case ProjectileChange.Landed:
-                    case ProjectileChange.Gone:
-                        if (LasgunShots.TryRemove((shot.Id, shot.Shooter), out byte started) && started == 1)
-                            context.StopTrail(anchor);
-                        break;
+                    context.StopTrail(trail.At(shot.Origin));
+                    trails.RemoveAt(i);
                 }
+                else if (endpoints.Remove((shot.Id, shot.Shooter), out var hit))
+                {
+                    // Body hits report the victim's root. Project the torso onto the shot path.
+                    var point = hit.Body
+                        ? shot.Origin + shot.Direction * Math.Max(0f, Vector3.Dot(hit.Position - shot.Origin, shot.Direction))
+                        : hit.Position;
+                    context.KeepTrail(trail.At(point), Laser, seconds: 1f);
+                    trail.Finished = true;
+                }
+                else if (context.DrawnAt(EffectAnchor.Projectile(shot.Id)) is { } point)
+                {
+                    context.KeepTrail(trail.At(point), Laser, seconds: 1f);
+                    trail.ReachedProjectile = true;
+                }
+                else if (trail.ReachedProjectile || Stopwatch.GetElapsedTime(trail.Started).TotalSeconds > 0.3)
+                {
+                    context.StopTrail(trail.At(shot.Origin));
+                    trails.RemoveAt(i);
+                }
+            }
+
+            for (int i = 0; i < 16 && PendingShots.TryDequeue(out var shot); i++)
+            {
+                var muzzle = EffectAnchor.Bone(shot.Shooter, "Bip01 Prop2", MuzzleOffset);
+                var position = context.DrawnAt(muzzle) ?? shot.Origin;
+                if (context.HasEffect(MuzzleFlash))
+                    context.PlayEffect(MuzzleFlash, position, seconds: 0.06f, tint: new Vector3(3.5f, 2.5f, 2f));
+
+                var trail = new VisibleTrail(shot);
+                context.KeepTrail(trail.At(position), Laser, seconds: 1f);
+                trails.Add(trail);
+            }
+
+            // Keep impacts for one frame so a projectile that hit before its first render still draws a segment.
+            foreach (var key in endpoints.Keys.ToArray())
+            {
+                if (!trails.Any(trail => (trail.Shot.Id, trail.Shot.Shooter) == key))
+                    endpoints.Remove(key);
             }
         });
     }
@@ -118,15 +172,8 @@ public sealed class LasgunMod : IMod, IModDataPhase
         if (IsLasgun(world.Characters.Cold(shot.Shooter)?.Fighter))
         {
             var shooter = new CharacterId(shot.Shooter, shot.ShooterGeneration);
-            LasgunShots[(shot.Id, shooter)] = 0;
-            MuzzleFlashes.Enqueue((shooter, shot.Position));
-            while (MuzzleFlashes.Count > 16) MuzzleFlashes.TryDequeue(out _);
-            // Some fast bolts never appear in a rendered snapshot.
-            foreach (var previous in LasgunShots.Keys)
-            {
-                if (previous.Id < shot.Id - 256 || previous.Id > shot.Id + 256)
-                    LasgunShots.TryRemove(previous, out _);
-            }
+            PendingShots.Enqueue(new VisualShot(shot.Id, shooter, shot.Position, shot.Direction));
+            while (PendingShots.Count > 16) PendingShots.TryDequeue(out _);
         }
         flight.Add(shot);
     }
@@ -174,11 +221,7 @@ public sealed class LasgunMod : IMod, IModDataPhase
 
     private sealed class AutomaticReload : ICombatSpeedFilter, IWorldReady
     {
-        public void Ready(World world, bool fromSave)
-        {
-            LasgunShots.Clear();
-            MuzzleFlashes.Clear();
-        }
+        public void Ready(World world, bool fromSave) => PendingShots.Clear();
 
         public float Rate(World world, in CombatSpeedAsk ask)
         {

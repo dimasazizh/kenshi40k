@@ -28,10 +28,10 @@ def convert_mesh():
         if kind == "v":
             x, y, z = map(float, values)
             # The crossbow hand attachment aims along local +Y. Put the grip at its origin.
-            positions.append((z * MODEL_SCALE, (x - GRIP_X) * MODEL_SCALE, (y - GRIP_Y) * MODEL_SCALE))
+            positions.append(((y - GRIP_Y) * MODEL_SCALE, (x - GRIP_X) * MODEL_SCALE, -z * MODEL_SCALE))
         elif kind == "vn":
             x, y, z = map(float, values)
-            normals.append((z, x, y))
+            normals.append((y, x, -z))
         elif kind == "vt":
             u, v = map(float, values)
             uvs.append((u, 1 - v))

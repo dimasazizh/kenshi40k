@@ -44,9 +44,16 @@ jobs:
 
           $stage = Join-Path $env:RUNNER_TEMP 'kenshi40k-package/Kenshi40K'
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
-          $files = @('Kenshi40K.dll', 'Kenshi40K.mod', 'lasgun-shot.wav', 'meitou.json')
+          $files = @(
+            'Kenshi40K.dll', 'Kenshi40K.mod', 'meitou.json',
+            'Lasgun/lasgun-shot.wav', 'Lasgun/kenshi40k-lasgun-beam.mesh',
+            'Lasgun/kenshi40k-lasgun.mesh', 'Lasgun/kenshi40k-lasgun.material', 'Lasgun/kenshi40k-lasgun.dds',
+            'Lasgun/kenshi40k-power-cell.png', 'Lasgun/kenshi40k-overcharge-cell.png'
+          )
           foreach ($file in $files) {
-            Copy-Item -LiteralPath (Join-Path $output $file) -Destination $stage
+            $destination = Join-Path $stage $file
+            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $output $file) -Destination $destination
           }
 
           $manifest.version = $version

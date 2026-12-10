@@ -1,0 +1,26 @@
+material Kenshi40K/Lasgun
+{
+    technique
+    {
+        pass
+        {
+            texture_unit diffuseMap
+            {
+                texture kenshi40k-lasgun.dds
+            }
+        }
+    }
+}
+
+material Kenshi40K/LasgunBeam
+{
+    technique
+    {
+        pass
+        {
+            lighting off
+            diffuse 1 0.08 0.025
+            emissive 1 0.08 0.025
+        }
+    }
+}

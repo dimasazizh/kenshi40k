@@ -1,5 +1,5 @@
-using System.Numerics;
 using HarmonyLib;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Modding;
 using Meitou.Simulation;
@@ -8,24 +8,28 @@ using Meitou.Simulation.Combat;
 
 namespace Kenshi40K;
 
-public sealed class LasgunMod : IMod
+public sealed class LasgunMod : IMod, IModDataPhase
 {
     private const float ShotsPerSecond = 3f;
-    private const string ShotSound = "lasgun-shot.wav";
+    private const string ShotSound = "Lasgun/lasgun-shot.wav";
     private static ModContext? audioContext;
 
-    private static readonly TrailStyle Laser = new()
+    public void EditData(ModDataContext data)
     {
-        Width = 1.2f,
-        EndWidth = 0.6f,
-        Seconds = 0.75f,
-        Colour = new Vector4(4f, 0.4f, 0.22f, 1f),
-        // The default ribbon texture softens the sides. Fade the tail fully to round off its silhouette.
-        EndColour = new Vector4(3f, 0.06f, 0.025f, 0f)
-    };
+        foreach (var crossbow in data.Data.OfType(FcsRecordType.Crossbow))
+        {
+            if (crossbow.DefinedBy.EndsWith(".base", StringComparison.OrdinalIgnoreCase) ||
+                crossbow.DefinedBy.Equals("rebirth.mod", StringComparison.OrdinalIgnoreCase))
+            {
+                data.Edit(crossbow.StringId).Filenames["live ammo"] = "";
+            }
+        }
+        LasgunItems.Register(data);
+    }
 
     public void Initialize(ModContext context)
     {
+        LasgunBeam.Install(context);
         context.AddSystem("automatic-crossbow", _ => new AutomaticReload(), SystemAnchor.AfterPart(StandardParts.Combat));
         context.Harmony.Patch(
             AccessTools.Method(typeof(CombatSystem), "Aim"),
@@ -49,7 +53,7 @@ public sealed class LasgunMod : IMod
                 postfix: new HarmonyMethod(typeof(LasgunMod), nameof(UpdateCrossbowStatLine)));
         }
 
-        // Use the shot event so audio still plays for bolts too short-lived for the renderer's feed.
+        // The simulation emits the shot sound even for an instantaneous beam.
         var combatAudio = AccessTools.Method("Meitou.Game.Audio.CharacterAudio:PlayCombatSound");
         if (combatAudio is not null)
         {
@@ -57,24 +61,6 @@ public sealed class LasgunMod : IMod
             context.Harmony.Patch(combatAudio,
                 prefix: new HarmonyMethod(typeof(LasgunMod), nameof(ReplaceCrossbowSound)));
         }
-
-        context.AddProjectileFeed(shots =>
-        {
-            foreach (ProjectileEvent shot in shots)
-            {
-                var anchor = EffectAnchor.Projectile(shot.Id);
-                switch (shot.Change)
-                {
-                    case ProjectileChange.Fired when shot.Speed > 0:
-                        context.KeepTrail(anchor, Laser, seconds: 8f);
-                        break;
-                    case ProjectileChange.Landed:
-                    case ProjectileChange.Gone:
-                        context.StopTrail(anchor);
-                        break;
-                }
-            }
-        });
     }
 
     private static bool ReplaceCrossbowSound(in SoundEvent e)

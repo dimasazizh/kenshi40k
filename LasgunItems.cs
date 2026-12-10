@@ -1,0 +1,71 @@
+using Meitou.Data.Fcs;
+using Meitou.Modding;
+
+namespace Kenshi40K;
+
+internal static class LasgunItems
+{
+    internal const string LasgunId = "1-Kenshi40K.mod";
+    internal const string AssetFolder = "Lasgun";
+    private const string StandardCell = "2-Kenshi40K.mod";
+    private const string OverchargeCell = "3-Kenshi40K.mod";
+    private const string Material = "4-Kenshi40K.mod";
+
+    public static void Register(ModDataContext data)
+    {
+        var material = data.Add(Material, FcsRecordType.MaterialSpecsWeapon, "Kenshi40K Lasgun Finish");
+        material.Filenames["texture map"] = $"{AssetFolder}/kenshi40k-lasgun.dds";
+        material.Floats["overall scale"] = 1f;
+
+        AddCell(data, StandardCell, "Lasgun Power Cell", "Standard lasgun ammunition.", "power-cell", 60);
+        var overcharge = AddCell(data, OverchargeCell, "Lasgun Overcharge Cell",
+            "An experimental lasgun cell that deals more damage at shorter range.", "overcharge-cell", 95);
+        overcharge.Floats["meitou damage mult"] = 1.25f;
+        overcharge.Floats["meitou range mult"] = 0.8f;
+
+        var lasgun = data.Add(LasgunId, FcsRecordType.Crossbow, "Lasgun");
+        lasgun.Strings["description"] = "An automatic laser rifle powered by interchangeable cells.";
+        lasgun.Filenames["mesh"] = $"{AssetFolder}/kenshi40k-lasgun.mesh";
+        lasgun.Bools["auto icon image"] = true;
+        lasgun.References["material"] = [new(Material, 0, 0, 0)];
+        lasgun.References["ammo"] = [new(StandardCell, 0, 0, 0)];
+        lasgun.References["meitou ammo"] = [new(OverchargeCell, 0, 0, 0)];
+        lasgun.Ints["slot"] = 0;
+        lasgun.Ints["inventory footprint width"] = 2;
+        lasgun.Ints["inventory footprint height"] = 6;
+        lasgun.Ints["value"] = 1200;
+        lasgun.Ints["value 1"] = 2500;
+        lasgun.Ints["num shots"] = 6;
+        lasgun.Ints["range"] = 500;
+        lasgun.Ints["range 1"] = 700;
+        lasgun.Ints["accuracy perfect skill"] = 75;
+        lasgun.Floats["weight kg"] = 4f;
+        lasgun.Floats["pierce damage min 0"] = 8f;
+        lasgun.Floats["pierce damage max 0"] = 12f;
+        lasgun.Floats["pierce damage min 1"] = 14f;
+        lasgun.Floats["pierce damage max 1"] = 20f;
+        lasgun.Floats["accuracy deviation at 0 skill"] = 4f;
+        lasgun.Floats["accuracy deviation at 0 skill 1"] = 2.5f;
+        // Match the instantaneous shot when the stock aiming code predicts target lead.
+        lasgun.Floats["shot speed"] = 100_000f;
+        lasgun.Floats["shot speed 1"] = 100_000f;
+        lasgun.Floats["reload time min"] = 1f;
+        lasgun.Floats["reload time min 1"] = 1f;
+        lasgun.Floats["reload time max"] = 3f;
+        lasgun.Floats["reload time max 1"] = 3f;
+    }
+
+    private static FcsRecord AddCell(ModDataContext data, string id, string name, string description, string icon, int value)
+    {
+        var cell = data.Add(id, FcsRecordType.Item, name);
+        cell.Strings["description"] = description;
+        cell.Filenames["icon"] = $"{AssetFolder}/kenshi40k-{icon}.png";
+        cell.Ints["item function"] = 16; // FCS ItemFunction.Ammo
+        cell.Ints["inventory footprint width"] = 1;
+        cell.Ints["inventory footprint height"] = 2;
+        cell.Ints["stackable"] = 8;
+        cell.Ints["value"] = value;
+        cell.Floats["weight kg"] = 0.2f;
+        return cell;
+    }
+}

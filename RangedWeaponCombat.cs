@@ -5,6 +5,7 @@ using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
+using Meitou.Simulation.Movement;
 
 namespace Kenshi40K;
 
@@ -23,6 +24,9 @@ public sealed partial class LasgunMod
     {
         context.AddSystem("lasgun-reload", _ => new AutomaticReload(), SystemAnchor.AfterPart(StandardParts.Combat));
         context.Harmony.Patch(
+            AccessTools.Method(typeof(MovementSystem), "MoveCharacter"),
+            postfix: new HarmonyMethod(typeof(LasgunMod), nameof(AlignRangedFacing)));
+        context.Harmony.Patch(
             AccessTools.Method(typeof(CombatSystem), "TickRanged"),
             prefix: new HarmonyMethod(typeof(LasgunMod), nameof(StartRaiseDelay)));
         context.Harmony.Patch(
@@ -37,6 +41,36 @@ public sealed partial class LasgunMod
         context.Harmony.Patch(
             AccessTools.Method(typeof(StatGetter), nameof(StatGetter.Get)),
             postfix: new HarmonyMethod(typeof(LasgunMod), nameof(RemoveCrossbowPenalty)));
+    }
+
+    private static void AlignRangedFacing(World world, int i, ref CharacterHot n, CharacterCold cold)
+    {
+        if (n.Task != (byte)CharacterTask.Attack || !cold.CarriedBy.IsNone ||
+            cold.Medical is not { Incapacitated: false } ||
+            world.SystemOf<CombatSystem>() is not { } combat)
+            return;
+
+        var id = new CharacterId(i, n.Generation);
+        if (combat.RangedPoseOf(id, world.Tick, world.TickSeconds) is not { Pose: RangedPose.Aim or RangedPose.Shot })
+            return;
+
+        var state = combat.StateOf(id);
+        var previous = world.Characters.Previous;
+        if ((uint)state.TargetSlot >= (uint)previous.Length) return;
+        ref readonly var target = ref previous[state.TargetSlot];
+        if (!target.Alive || target.Generation != state.TargetGeneration) return;
+
+        var facing = target.Position - n.Position;
+        if (facing.X * facing.X + facing.Z * facing.Z <= 1e-4f) return;
+
+        // Movement may turn the body along its path. Aim after that step, and align the
+        // rendered pose before animation samples movement relative to the new facing.
+        n.Yaw = MathF.Atan2(facing.X, facing.Z);
+        if (cold.Animation is { } animation)
+        {
+            animation.DrawYaw = n.Yaw;
+            animation.HasDrawYaw = true;
+        }
     }
 
     private static bool IsLasgun(Fighter? fighter) => IsLasgunId(fighter?.Crossbow?.Data.StringId);

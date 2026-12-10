@@ -27,6 +27,7 @@ internal static class LasgunItems
         var lasgun = data.Add(LasgunId, FcsRecordType.Crossbow, "Lasgun");
         lasgun.Strings["description"] = "An automatic laser rifle powered by interchangeable cells.";
         lasgun.Filenames["mesh"] = $"{AssetFolder}/kenshi40k-lasgun.mesh";
+        lasgun.Filenames["live ammo"] = "";
         lasgun.Bools["auto icon image"] = true;
         lasgun.References["material"] = [new(Material, 0, 0, 0)];
         lasgun.References["ammo"] = [new(StandardCell, 0, 0, 0)];
@@ -38,7 +39,7 @@ internal static class LasgunItems
         lasgun.Ints["inventory footprint height"] = 1;
         lasgun.Ints["value"] = 1200;
         lasgun.Ints["value 1"] = 2500;
-        lasgun.Ints["num shots"] = 6;
+        lasgun.Ints["num shots"] = 100;
         lasgun.Ints["range"] = 500;
         lasgun.Ints["range 1"] = 700;
         lasgun.Ints["accuracy perfect skill"] = 75;
@@ -49,9 +50,8 @@ internal static class LasgunItems
         lasgun.Floats["pierce damage max 1"] = 20f;
         lasgun.Floats["accuracy deviation at 0 skill"] = 4f;
         lasgun.Floats["accuracy deviation at 0 skill 1"] = 2.5f;
-        // Match the instantaneous shot when the stock aiming code predicts target lead.
-        lasgun.Floats["shot speed"] = 100_000f;
-        lasgun.Floats["shot speed 1"] = 100_000f;
+        lasgun.Floats["shot speed"] = 1_400f;
+        lasgun.Floats["shot speed 1"] = 1_700f;
         lasgun.Floats["reload time min"] = 1f;
         lasgun.Floats["reload time min 1"] = 1f;
         lasgun.Floats["reload time max"] = 3f;

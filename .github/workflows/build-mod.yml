@@ -46,9 +46,10 @@ jobs:
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
           $files = @(
             'Kenshi40K.dll', 'Kenshi40K.mod', 'meitou.json',
-            'Lasgun/lasgun-shot.wav', 'Lasgun/kenshi40k-lasgun-beam.mesh',
+            'Lasgun/lasgun-shot.wav',
             'Lasgun/kenshi40k-lasgun.mesh', 'Lasgun/kenshi40k-lasgun.material', 'Lasgun/kenshi40k-lasgun.dds',
-            'Lasgun/kenshi40k-power-cell.png', 'Lasgun/kenshi40k-overcharge-cell.png'
+            'Lasgun/kenshi40k-power-cell.png', 'Lasgun/kenshi40k-overcharge-cell.png',
+            'Lasgun/kenshi40k-lasgun-tracer.png'
           )
           foreach ($file in $files) {
             $destination = Join-Path $stage $file

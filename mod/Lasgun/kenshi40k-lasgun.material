@@ -12,15 +12,21 @@ material Kenshi40K/Lasgun
     }
 }
 
-material Kenshi40K/LasgunBeam
+material Kenshi40K/LasgunTracer
 {
     technique
     {
         pass
         {
             lighting off
-            diffuse 1 0.08 0.025
-            emissive 1 0.08 0.025
+            scene_blend src_alpha one
+            depth_write off
+            cull_hardware none
+            texture_unit
+            {
+                texture kenshi40k-lasgun-tracer.png
+                tex_address_mode clamp
+            }
         }
     }
 }

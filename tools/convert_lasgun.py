@@ -11,6 +11,9 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "references" / "lasgun"
 OUTPUT = ROOT / "mod" / "Lasgun"
+MODEL_SCALE = 16
+GRIP_X = -0.20
+GRIP_Y = -0.085
 
 
 def chunk(kind, payload):
@@ -24,11 +27,11 @@ def convert_mesh():
         kind, *values = line.split() or [""]
         if kind == "v":
             x, y, z = map(float, values)
-            # Point the OBJ's +X barrel toward Ogre +Z and put the grip near the origin.
-            positions.append((-z * 30, (y + 0.025) * 30, (x + 0.10) * 30))
+            # Keep the barrel forward and roll the model to sit upright in the firing pose.
+            positions.append((z * MODEL_SCALE, (GRIP_Y - y) * MODEL_SCALE, (x - GRIP_X) * MODEL_SCALE))
         elif kind == "vn":
             x, y, z = map(float, values)
-            normals.append((-z, y, x))
+            normals.append((z, -y, x))
         elif kind == "vt":
             u, v = map(float, values)
             uvs.append((u, 1 - v))
@@ -74,24 +77,6 @@ def write_mesh(filename, material, vertices, indices):
     (OUTPUT / filename).write_bytes(mesh)
 
 
-def write_beam():
-    # Four faces of a unit square tube, extending from the origin along +Z.
-    corners = ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5))
-    vertices, indices = [], []
-    for side, (x1, y1) in enumerate(corners):
-        x2, y2 = corners[(side + 1) % len(corners)]
-        nx, ny = y2 - y1, x1 - x2
-        base = len(vertices)
-        vertices.extend((
-            (x1, y1, 0, nx, ny, 0, 0, 0),
-            (x2, y2, 0, nx, ny, 0, 1, 0),
-            (x2, y2, 1, nx, ny, 0, 1, 1),
-            (x1, y1, 1, nx, ny, 0, 0, 1),
-        ))
-        indices.extend(base + offset for offset in (0, 1, 2, 0, 2, 3))
-    write_mesh("kenshi40k-lasgun-beam.mesh", "Kenshi40K/LasgunBeam", vertices, indices)
-
-
 def convert_texture():
     # Pillow's RGB DDS payload is uncompressed BGR. Write a full mip chain.
     with Image.open(SOURCE / "textures" / "Lasgun_Base_Color.png") as source:
@@ -125,6 +110,5 @@ def draw_cell_icon(name, indicator):
 if __name__ == "__main__":
     convert_mesh()
     convert_texture()
-    write_beam()
     draw_cell_icon("power-cell", "#8bbba0")
     draw_cell_icon("overcharge-cell", "#f3a052")

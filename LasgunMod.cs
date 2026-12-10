@@ -6,15 +6,11 @@ using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Meitou.Data;
 using Meitou.Data.Characters;
-using Meitou.Data.Fcs;
-using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
-using Meitou.Data.Gameplay.Combat;
 using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
-using Meitou.Simulation.Movement;
 
 namespace Kenshi40K;
 
@@ -22,8 +18,6 @@ public sealed class LasgunMod : IMod, IModDataPhase
 {
     private const float ShotsPerSecond = 3f;
     private const float RaiseTime = 0.35f;
-    private const float LowReadyProgress = 0.24f;
-    private const string LowReadyAnimationId = "13-Kenshi40K.mod";
     private const string ShotSound = "Lasgun/lasgun-shot.wav";
     private const string MeltaShotSound = "MeltaGun/kenshi40k-meltagun-shot.wav";
     private const string MuzzleFlash = "Kenshi40K_LasgunMuzzleFlash";
@@ -123,16 +117,6 @@ public sealed class LasgunMod : IMod, IModDataPhase
     {
         LasgunItems.Register(data);
         RifleItems.Register(data);
-        var aim = data.Data.OfType(FcsRecordType.Animation)
-            .FirstOrDefault(record => record.BaseName == AnimationLibrary.RangedAimRecord);
-        if (aim?.GetString("anim name") is { Length: > 0 } clip)
-        {
-            // Give the fixed pose its own upper-body layer so the gait can keep its leg tracks.
-            var lowReady = data.Add(LowReadyAnimationId, FcsRecordType.Animation, "Kenshi40K Low Ready");
-            lowReady.Ints["category"] = AnimationLibrary.RangedCategory;
-            lowReady.Strings["layer"] = "upper";
-            lowReady.Strings["anim name"] = clip;
-        }
     }
 
     public void Initialize(ModContext context)
@@ -152,12 +136,6 @@ public sealed class LasgunMod : IMod, IModDataPhase
         context.Harmony.Patch(
             AccessTools.Method(typeof(CharacterAppearance), "AddCrossbow"),
             postfix: new HarmonyMethod(typeof(LasgunMod), nameof(PlaceStowedRifle)));
-        context.Harmony.Patch(
-            AccessTools.Method(typeof(AnimationSystem), "ViewOf"),
-            postfix: new HarmonyMethod(typeof(LasgunMod), nameof(UseRunningLowReady)));
-        context.Harmony.Patch(
-            AccessTools.Method(typeof(AnimationSystem), "PickGait"),
-            postfix: new HarmonyMethod(typeof(LasgunMod), nameof(RemoveRunningArmSwing)));
         var combatSound = AccessTools.Method(typeof(CombatSystem), "Sound");
         if (combatSound is not null)
         {
@@ -181,42 +159,6 @@ public sealed class LasgunMod : IMod, IModDataPhase
             postfix: new HarmonyMethod(typeof(LasgunMod), nameof(RemoveCrossbowPenalty)));
 
         InstallShotVisuals(context);
-    }
-
-    private static void UseRunningLowReady(AnimationSystem __instance, World world, CharacterId id,
-        CharacterCold cold, ref CombatView __result)
-    {
-        if (__result.StumbleClip >= 0 ||
-            cold.DrawnWeapon != HandHold.OfCategory((int)WeaponCategory.Bow).Weapon ||
-            StyleFor(cold.Fighter?.Crossbow?.Data.StringId) is null ||
-            cold.WaterState == 3 || !cold.CarriedBy.IsNone ||
-            cold.Medical is { Incapacitated: true } or { Prone: true })
-        {
-            return;
-        }
-
-        var movement = world.Characters.Next[id.Slot];
-        float horizontalSpeed = new Vector2(movement.Velocity.X, movement.Velocity.Z).Length();
-        if (horizontalSpeed <= 0.5f) return;
-
-        int aim = __instance.Library.IndexOf(AnimationLibrary.RangedAimRecord);
-        if (__result.Technique >= 0 && (__result.Technique != aim || __result.Progress >= 0.5f)) return;
-        int clip = __instance.Library.IndexOfRecord(LowReadyAnimationId);
-        if (clip < 0) return;
-
-        // Sample the raise before it reaches shoulder height. The upper-body clip keeps both hands on the rifle.
-        __result = __result with { Technique = clip, Progress = LowReadyProgress };
-    }
-
-    private static void RemoveRunningArmSwing(AnimationSystem __instance, int technique,
-        List<(int Index, float Weight)> lower, List<(int Index, float Weight)> upper)
-    {
-        if (technique < 0 || upper.Count == 0 ||
-            __instance.Library.Definitions[technique].Id != LowReadyAnimationId) return;
-
-        // PickGait appends its upper-body locomotion clips after the legs.
-        lower.RemoveRange(lower.Count - upper.Count, upper.Count);
-        upper.Clear();
     }
 
     private static void InstallShotVisuals(ModContext context)

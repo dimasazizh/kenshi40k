@@ -7,6 +7,7 @@ internal static class LasgunItems
 {
     internal const string LasgunId = "1-Kenshi40K.mod";
     internal const string AssetFolder = "Lasgun";
+    private const string ToothPickId = "66534-Newwworld.mod";
     private const string StandardCell = "2-Kenshi40K.mod";
     private const string OverchargeCell = "3-Kenshi40K.mod";
     private const string Material = "4-Kenshi40K.mod";
@@ -30,9 +31,10 @@ internal static class LasgunItems
         lasgun.References["material"] = [new(Material, 0, 0, 0)];
         lasgun.References["ammo"] = [new(StandardCell, 0, 0, 0)];
         lasgun.References["meitou ammo"] = [new(OverchargeCell, 0, 0, 0)];
-        lasgun.Ints["slot"] = 0;
-        lasgun.Ints["inventory footprint width"] = 2;
-        lasgun.Ints["inventory footprint height"] = 6;
+        var toothPick = data.Data.Find(ToothPickId);
+        lasgun.Ints["slot"] = toothPick?.GetInt("slot", 0) ?? 0;
+        lasgun.Ints["inventory footprint width"] = toothPick?.GetInt("inventory footprint width", 4) ?? 4;
+        lasgun.Ints["inventory footprint height"] = toothPick?.GetInt("inventory footprint height", 1) ?? 1;
         lasgun.Ints["value"] = 1200;
         lasgun.Ints["value 1"] = 2500;
         lasgun.Ints["num shots"] = 6;

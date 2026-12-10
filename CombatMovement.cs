@@ -42,6 +42,7 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
         public CharacterId Target { get; } = target;
         public Vector3 Point { get; } = point;
         public bool Started { get; set; }
+        public int PathRetries { get; set; }
     }
 
     public static void Install(ModContext context)
@@ -61,7 +62,7 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
         harmony.Patch(AccessTools.Method(typeof(MovementSystem), "StepBody"),
             prefix: new HarmonyMethod(typeof(CombatMovement), nameof(SlowCombatStep)));
         harmony.Patch(AccessTools.Method(typeof(AnimationSystem), "PickGait"),
-            postfix: new HarmonyMethod(typeof(CombatMovement), nameof(FillMissingRifleGait)));
+            postfix: new HarmonyMethod(typeof(CombatMovement), nameof(UseRifleTravelGait)));
     }
 
     internal static void ConfigureShotAnimations(ModDataContext data)
@@ -73,20 +74,22 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
         }
     }
 
-    private static void FillMissingRifleGait(AnimationSystem __instance, CharacterCold cold, in AnimationStance stance,
+    private static void UseRifleTravelGait(AnimationSystem __instance, CharacterCold cold, in AnimationStance stance,
         float speed, List<(int Index, float Weight)> lower, List<(int Index, float Weight)> upper,
         ref int legs, float legsShare)
     {
-        if (legs != 0 || legsShare <= 0 || MathF.Abs(speed) < AnimationSystem.MovingSpeed ||
+        if (!stance.Combat || legsShare <= 0 || MathF.Abs(speed) < AnimationSystem.MovingSpeed ||
             !cold.RangedCombatMode || cold.Fighter?.Crossbow is null) return;
 
-        // Some combat stances lack a matching leg clip at the requested speed. Reuse the ordinary
-        // gait; the animation clock still receives signed speed and runs backwards when retreating.
+        // Use the travel gait during rifle movement. Keep the existing strafe and upper-body layers.
         upper.Clear(); // PickGait already copied any upper clips to the combined list.
         var walking = stance with { Combat = false, Right = HandHold.Empty };
         __instance.Library.Movement(AnimationArea.Lower, MathF.Abs(speed), walking, upper);
+        if (upper.Count == 0) return;
+
         for (int k = 0; k < upper.Count; k++)
             upper[k] = (upper[k].Index, upper[k].Weight * legsShare);
+        lower.RemoveRange(0, legs);
         lower.InsertRange(0, upper);
         legs = upper.Count;
     }
@@ -201,8 +204,7 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
         {
             var state = combat.StateOf(id);
             if (state.TargetSlot != move.Target.Slot || state.TargetGeneration != move.Target.Generation ||
-                !CanReposition(table, id, move.Target, out int slot) ||
-                (move.Started && table.Cold(slot)!.PathFailed))
+                !CanReposition(table, id, move.Target, out int slot))
             {
                 ended.Add(id);
                 continue;
@@ -210,12 +212,23 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
 
             var cold = table.Cold(slot)!;
             ref var next = ref table.Next[slot];
-            if (!move.Started)
+            var destination = new Vector2(move.Point.X, move.Point.Z);
+            var position = new Vector2(next.Position.X, next.Position.Z);
+            bool stoppedShort = (next.Flags & (ushort)MoveFlags.AnyPath) == 0 &&
+                (Vector2.DistanceSquared(position, destination) > MovementSystem.FinalArrive * MovementSystem.FinalArrive ||
+                    MathF.Abs(next.Position.Y - move.Point.Y) > MovementSystem.ArriveRadius);
+            bool retry = move.Started && (cold.PathFailed || stoppedShort) && move.PathRetries < 2;
+            if (retry && next.TaskTime > 0)
+                next.TaskTime -= world.StepSeconds(slot);
+
+            if (!move.Started || retry && next.TaskTime <= 0)
             {
+                if (move.Started) move.PathRetries++;
                 DropPath(ref next, cold);
-                next.Goal = new Vector2(move.Point.X, move.Point.Z);
+                next.Goal = destination;
                 cold.GoalHeight = move.Point.Y;
                 cold.GoalHeightAt = next.Goal;
+                cold.ArriveWithin = 0;
                 cold.PathFailed = false;
                 next.Flags |= (ushort)MoveFlags.NeedPath;
                 move.Started = true;
@@ -305,6 +318,7 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
             hasher.Add(move.Target);
             hasher.Add(move.Point);
             hasher.Add(move.Started);
+            hasher.Add(move.PathRetries);
         }
     }
 }

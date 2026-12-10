@@ -134,6 +134,7 @@ public sealed partial class LasgunMod : IMod, IModDataPhase
                 prefix: new HarmonyMethod(typeof(LasgunMod), nameof(ReplaceLaserRifleSound)));
         }
         InstallRangedCombat(context);
+        ForcedRangedMode.Install(context);
         CombatMovement.Install(context);
         InstallShotVisuals(context);
     }

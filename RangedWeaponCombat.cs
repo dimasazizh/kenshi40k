@@ -22,6 +22,7 @@ public sealed partial class LasgunMod
 
     private static void InstallRangedCombat(ModContext context)
     {
+        InstallRifleAim(context);
         context.AddSystem("lasgun-reload", _ => new AutomaticReload(), SystemAnchor.AfterPart(StandardParts.Combat));
         context.Harmony.Patch(
             AccessTools.Method(typeof(MovementSystem), "MoveCharacter"),
@@ -60,7 +61,12 @@ public sealed partial class LasgunMod
         ref readonly var target = ref previous[state.TargetSlot];
         if (!target.Alive || target.Generation != state.TargetGeneration) return;
 
-        var facing = target.Position - n.Position;
+        FaceOpponent(ref n, cold, target.Position);
+    }
+
+    private static void FaceOpponent(ref CharacterHot n, CharacterCold cold, System.Numerics.Vector3 target)
+    {
+        var facing = target - n.Position;
         if (facing.X * facing.X + facing.Z * facing.Z <= 1e-4f) return;
 
         // Movement may turn the body along its path. Aim after that step, and align the
@@ -138,6 +144,7 @@ public sealed partial class LasgunMod
     {
         public void Ready(World world, bool fromSave)
         {
+            RifleAims.Clear();
             PendingShots.Clear();
             PendingImpacts.Clear();
         }

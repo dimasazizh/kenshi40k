@@ -1,0 +1,117 @@
+using System.Collections.Concurrent;
+using System.Numerics;
+using System.Reflection.Emit;
+using HarmonyLib;
+using Meitou.Data.Characters;
+using Meitou.Game.Rendering.Characters;
+using Meitou.Modding;
+using Meitou.Simulation;
+using Meitou.Simulation.Combat;
+
+namespace Kenshi40K;
+
+public sealed partial class LasgunMod
+{
+    private readonly record struct RifleAim(Vector3 Point, Vector3 Muzzle, long ShotUntil);
+    private static readonly ConcurrentDictionary<CharacterId, RifleAim> RifleAims = new();
+
+    private static void InstallRifleAim(ModContext context)
+    {
+        context.Harmony.Patch(AccessTools.Method(typeof(CombatSystem), "Aim"),
+            prefix: new HarmonyMethod(typeof(LasgunMod), nameof(AimAtOpponent)));
+        context.Harmony.Patch(AccessTools.Method(typeof(CombatSystem), "ChooseMode"),
+            postfix: new HarmonyMethod(typeof(LasgunMod), nameof(ClearInactiveAim)));
+        context.Harmony.Patch(AccessTools.Method(typeof(CharacterRenderer), "Repose"),
+            transpiler: new HarmonyMethod(typeof(LasgunMod), nameof(ApplyRifleAimDuringRepose)));
+    }
+
+    private static void AimAtOpponent(World world, int i, int t, CharacterCold cold)
+    {
+        var table = world.Characters;
+        ref var next = ref table.Next[i];
+        var target = table.Previous[t].Position;
+        FaceOpponent(ref next, cold, target);
+        if (StyleFor(cold.Fighter?.Crossbow?.Data.StringId) is not { } style) return;
+
+        var id = table.IdOf(i);
+        if (RifleAims.TryGetValue(id, out var shot) && world.Tick <= shot.ShotUntil) return;
+        RifleAims[id] = new RifleAim(target + Vector3.UnitY * CombatSystem.AimHeightOf(table.Cold(t)), style.Muzzle, -1);
+    }
+
+    private static void ClearInactiveAim(World world, int i, ref CombatSlot s, bool fighting)
+    {
+        if (!s.Ranged || !fighting || s.RangedState == (byte)RangedStates.Closing)
+            RifleAims.TryRemove(world.Characters.IdOf(i), out _);
+    }
+
+    private static IEnumerable<CodeInstruction> ApplyRifleAimDuringRepose(IEnumerable<CodeInstruction> source)
+    {
+        var pose = AccessTools.Method(typeof(PoseScratch), nameof(PoseScratch.Pose),
+            [typeof(BodyShapeData), typeof(ReadOnlySpan<ActiveLayer>), typeof(Span<Matrix4x4>),
+                typeof(BonePose), typeof((float, float)), typeof(bool)]);
+        var replacement = AccessTools.Method(typeof(LasgunMod), nameof(PoseAndAimRifle));
+        var instructions = source.ToList();
+        int index = instructions.FindIndex(instruction => instruction.Calls(pose));
+        if (index < 0) throw new InvalidOperationException("CharacterRenderer.Repose no longer calls the expected Pose overload.");
+
+        var loadLive = new CodeInstruction(OpCodes.Ldarg_1);
+        loadLive.labels.AddRange(instructions[index].labels);
+        instructions[index].labels.Clear();
+        instructions[index].opcode = OpCodes.Call;
+        instructions[index].operand = replacement;
+        instructions.Insert(index, loadLive);
+        return instructions;
+    }
+
+    private static void PoseAndAimRifle(PoseScratch scratch, BodyShapeData? shape, ReadOnlySpan<ActiveLayer> layers,
+        Span<Matrix4x4> skin, BonePose? overrides, (float Neck, float Head) pitch, bool unitMovement,
+        ref CharacterRenderer.Live live)
+    {
+        scratch.Pose(shape, layers, skin, overrides, pitch, unitMovement);
+        if (!live.RangedDrawn || live.WeaponsHidden || overrides is not null || live.Anchor is not null) return;
+
+        // CharacterFeed.DrawKey stores the world epoch in the top byte.
+        long key = (live.Key & 0x00ff_ffff_ffff_ffffL) - 1;
+        var id = new CharacterId((int)(key >> 32), unchecked((int)key));
+        if (!RifleAims.TryGetValue(id, out var aim) || !Matrix4x4.Invert(live.World, out var modelFromWorld)) return;
+
+        var rig = scratch.Rig;
+        if (rig.Handle("Bip01 Spine2") is not { } chest || rig.Handle("Bip01 Prop2") is not { } rifle) return;
+        var pivot = scratch.DerivedPosition[chest];
+        var muzzle = scratch.TagTransform(rifle, Matrix4x4.CreateTranslation(aim.Muzzle)).Translation;
+        var bore = Vector3.Transform(Vector3.UnitY, scratch.DerivedRotation[rifle]);
+        var target = Vector3.Transform(aim.Point, modelFromWorld);
+        var turn = Quaternion.Identity;
+
+        // Turning the chest moves the muzzle too. Refine the alignment from that new position.
+        for (int iteration = 0; iteration < 3; iteration++)
+        {
+            var line = target - (pivot + Vector3.Transform(muzzle - pivot, turn));
+            if (line.LengthSquared() < 1e-4f) return;
+            var forward = Vector3.Transform(bore, turn);
+            var direction = Vector3.Normalize(line);
+            float dot = Vector3.Dot(forward, direction);
+            if (dot < -0.9999f)
+            {
+                var axis = Vector3.Cross(forward, MathF.Abs(forward.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX);
+                turn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), MathF.PI) * turn;
+            }
+            else
+            {
+                var correction = Quaternion.Normalize(new Quaternion(Vector3.Cross(forward, direction), 1f + dot));
+                turn = Quaternion.Normalize(correction * turn);
+            }
+        }
+
+        // Rotate the chest, both arms and the rifle together to preserve the two-handed grip.
+        for (int bone = 0; bone < rig.BoneCount; bone++)
+        {
+            int parent = bone;
+            while (parent >= 0 && parent != chest && parent != rifle) parent = rig.Parent[parent];
+            if (parent < 0) continue;
+            scratch.DerivedPosition[bone] = pivot + Vector3.Transform(scratch.DerivedPosition[bone] - pivot, turn);
+            scratch.DerivedRotation[bone] = turn * scratch.DerivedRotation[bone];
+            skin[bone] = scratch.Offset(bone);
+        }
+    }
+}

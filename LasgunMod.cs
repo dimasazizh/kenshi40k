@@ -14,16 +14,21 @@ public sealed class LasgunMod : IMod, IModDataPhase
 {
     private const float ShotsPerSecond = 3f;
     private const string ShotSound = "Lasgun/lasgun-shot.wav";
+    private const string MuzzleFlash = "Kenshi40K_LasgunMuzzleFlash";
+    // Measured from the packaged mesh in the crossbow hand attachment's local coordinates.
+    private static readonly Vector3 MuzzleOffset = new(0f, 10.3f, 2.2f);
     private static ModContext? audioContext;
     private static readonly ConcurrentDictionary<(int Id, CharacterId Shooter), byte> LasgunShots = new();
+    private static readonly ConcurrentQueue<(CharacterId Shooter, Vector3 Position)> MuzzleFlashes = new();
 
     private static readonly TrailStyle Laser = new()
     {
-        Width = 0.76f,
-        EndWidth = 0.38f,
+        // The ribbon covers the halo. The texture concentrates brightness along its axis.
+        Width = 1.15f,
+        EndWidth = 0.46f,
         Seconds = 0.75f,
-        Colour = new Vector4(4f, 3.2f, 2.5f, 1f),
-        EndColour = new Vector4(3f, 1.35f, 0.65f, 0f),
+        Colour = new Vector4(4f, 1.9f, 1.5f, 1f),
+        EndColour = new Vector4(3.2f, 0.72f, 0.50f, 0f),
         Material = "Kenshi40K/LasgunTracer"
     };
 
@@ -54,6 +59,18 @@ public sealed class LasgunMod : IMod, IModDataPhase
         context.Harmony.Patch(
             AccessTools.Method(typeof(StatGetter), nameof(StatGetter.Get)),
             postfix: new HarmonyMethod(typeof(LasgunMod), nameof(RemoveCrossbowPenalty)));
+
+        context.AddFrame(_ =>
+        {
+            for (int i = 0; i < 16 && MuzzleFlashes.TryDequeue(out var flash); i++)
+            {
+                if (!context.HasEffect(MuzzleFlash)) continue;
+
+                var muzzle = EffectAnchor.Bone(flash.Shooter, "Bip01 Prop2", MuzzleOffset);
+                var position = context.DrawnAt(muzzle) ?? flash.Position;
+                context.PlayEffect(MuzzleFlash, position, seconds: 0.06f, tint: new Vector3(3.5f, 2.5f, 2f));
+            }
+        });
 
         context.AddProjectileFeed(shots =>
         {
@@ -102,6 +119,8 @@ public sealed class LasgunMod : IMod, IModDataPhase
         {
             var shooter = new CharacterId(shot.Shooter, shot.ShooterGeneration);
             LasgunShots[(shot.Id, shooter)] = 0;
+            MuzzleFlashes.Enqueue((shooter, shot.Position));
+            while (MuzzleFlashes.Count > 16) MuzzleFlashes.TryDequeue(out _);
             // Some fast bolts never appear in a rendered snapshot.
             foreach (var previous in LasgunShots.Keys)
             {
@@ -155,7 +174,11 @@ public sealed class LasgunMod : IMod, IModDataPhase
 
     private sealed class AutomaticReload : ICombatSpeedFilter, IWorldReady
     {
-        public void Ready(World world, bool fromSave) => LasgunShots.Clear();
+        public void Ready(World world, bool fromSave)
+        {
+            LasgunShots.Clear();
+            MuzzleFlashes.Clear();
+        }
 
         public float Rate(World world, in CombatSpeedAsk ask)
         {

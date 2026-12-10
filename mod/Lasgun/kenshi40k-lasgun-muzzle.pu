@@ -1,0 +1,21 @@
+system Kenshi40K_LasgunMuzzleFlash
+{
+    technique
+    {
+        visual_particle_quota 1
+        material Kenshi40K/LasgunMuzzleFlash
+        default_particle_width 5.0
+        default_particle_height 5.0
+        renderer Billboard
+        {
+            billboard_type point
+        }
+        emitter Point
+        {
+            force_emission true
+            emission_rate 1
+            time_to_live 0.09
+            velocity 0
+        }
+    }
+}

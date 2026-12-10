@@ -30,3 +30,21 @@ material Kenshi40K/LasgunTracer
         }
     }
 }
+
+material Kenshi40K/LasgunMuzzleFlash
+{
+    technique
+    {
+        pass
+        {
+            lighting off
+            scene_blend src_alpha one
+            depth_write off
+            texture_unit
+            {
+                texture kenshi40k-lasgun-muzzle.png
+                tex_address_mode clamp
+            }
+        }
+    }
+}

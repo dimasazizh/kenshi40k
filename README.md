@@ -1,6 +1,6 @@
 # Kenshi40K
 
-The Lasgun fires three shots per simulation second once aimed, with its own shot sound and a warm-white tracer. Its invisible projectile travels at twice its original speed. Ammunition, targeting and line-of-fire checks still apply. While the Lasgun is equipped, effective Crossbows skill has a floor at the character's trained value. Stock crossbows use their normal cadence, reloads, skill penalties, bolt models, and sounds.
+The Lasgun fires three shots per simulation second once aimed, with its own shot sound and a bright red tracer. Its invisible projectile travels at twice its original speed. Ammunition, targeting and line-of-fire checks still apply. While the Lasgun is equipped, effective Crossbows skill has a floor at the character's trained value. Stock crossbows use their normal cadence, reloads, skill penalties, bolt models, and sounds.
 
 ## Build and install
 

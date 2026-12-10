@@ -27,11 +27,11 @@ def convert_mesh():
         kind, *values = line.split() or [""]
         if kind == "v":
             x, y, z = map(float, values)
-            # Keep the barrel forward and roll the model to sit upright in the firing pose.
-            positions.append((z * MODEL_SCALE, (GRIP_Y - y) * MODEL_SCALE, (x - GRIP_X) * MODEL_SCALE))
+            # The crossbow hand attachment aims along local +Y. Put the grip at its origin.
+            positions.append((z * MODEL_SCALE, (x - GRIP_X) * MODEL_SCALE, (y - GRIP_Y) * MODEL_SCALE))
         elif kind == "vn":
             x, y, z = map(float, values)
-            normals.append((z, -y, x))
+            normals.append((z, x, y))
         elif kind == "vt":
             u, v = map(float, values)
             uvs.append((u, 1 - v))

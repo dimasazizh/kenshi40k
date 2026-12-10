@@ -49,7 +49,8 @@ jobs:
             'Lasgun/lasgun-shot.wav',
             'Lasgun/kenshi40k-lasgun.mesh', 'Lasgun/kenshi40k-lasgun.material', 'Lasgun/kenshi40k-lasgun.dds',
             'Lasgun/kenshi40k-power-cell.png', 'Lasgun/kenshi40k-overcharge-cell.png',
-            'Lasgun/kenshi40k-lasgun-tracer.png'
+            'Lasgun/kenshi40k-lasgun-tracer.png',
+            'Lasgun/kenshi40k-lasgun-muzzle.pu', 'Lasgun/kenshi40k-lasgun-muzzle.png'
           )
           foreach ($file in $files) {
             $destination = Join-Path $stage $file

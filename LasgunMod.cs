@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Meitou.Data;
 using Meitou.Data.Characters;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Data.Gameplay.Combat;
@@ -22,6 +23,7 @@ public sealed class LasgunMod : IMod, IModDataPhase
     private const float ShotsPerSecond = 3f;
     private const float RaiseTime = 0.35f;
     private const float LowReadyProgress = 0.24f;
+    private const string LowReadyAnimationId = "13-Kenshi40K.mod";
     private const string ShotSound = "Lasgun/lasgun-shot.wav";
     private const string MeltaShotSound = "MeltaGun/kenshi40k-meltagun-shot.wav";
     private const string MuzzleFlash = "Kenshi40K_LasgunMuzzleFlash";
@@ -121,6 +123,16 @@ public sealed class LasgunMod : IMod, IModDataPhase
     {
         LasgunItems.Register(data);
         RifleItems.Register(data);
+        var aim = data.Data.OfType(FcsRecordType.Animation)
+            .FirstOrDefault(record => record.BaseName == AnimationLibrary.RangedAimRecord);
+        if (aim?.GetString("anim name") is { Length: > 0 } clip)
+        {
+            // Give the fixed pose its own upper-body layer so the gait can keep its leg tracks.
+            var lowReady = data.Add(LowReadyAnimationId, FcsRecordType.Animation, "Kenshi40K Low Ready");
+            lowReady.Ints["category"] = AnimationLibrary.RangedCategory;
+            lowReady.Strings["layer"] = "upper";
+            lowReady.Strings["anim name"] = clip;
+        }
     }
 
     public void Initialize(ModContext context)
@@ -143,6 +155,9 @@ public sealed class LasgunMod : IMod, IModDataPhase
         context.Harmony.Patch(
             AccessTools.Method(typeof(AnimationSystem), "ViewOf"),
             postfix: new HarmonyMethod(typeof(LasgunMod), nameof(UseRunningLowReady)));
+        context.Harmony.Patch(
+            AccessTools.Method(typeof(AnimationSystem), "PickGait"),
+            postfix: new HarmonyMethod(typeof(LasgunMod), nameof(RemoveRunningArmSwing)));
         var combatSound = AccessTools.Method(typeof(CombatSystem), "Sound");
         if (combatSound is not null)
         {
@@ -171,7 +186,7 @@ public sealed class LasgunMod : IMod, IModDataPhase
     private static void UseRunningLowReady(AnimationSystem __instance, World world, CharacterId id,
         CharacterCold cold, ref CombatView __result)
     {
-        if (__result.Technique >= 0 || __result.StumbleClip >= 0 ||
+        if (__result.StumbleClip >= 0 ||
             cold.DrawnWeapon != HandHold.OfCategory((int)WeaponCategory.Bow).Weapon ||
             StyleFor(cold.Fighter?.Crossbow?.Data.StringId) is null ||
             cold.WaterState == 3 || !cold.CarriedBy.IsNone ||
@@ -182,13 +197,26 @@ public sealed class LasgunMod : IMod, IModDataPhase
 
         var movement = world.Characters.Next[id.Slot];
         float horizontalSpeed = new Vector2(movement.Velocity.X, movement.Velocity.Z).Length();
-        if (horizontalSpeed <= movement.WalkSpeed + 0.25f) return;
+        if (horizontalSpeed <= 0.5f) return;
 
-        int clip = __instance.Library.IndexOf(AnimationLibrary.RangedAimRecord);
-        if (clip < 0 || __instance.Library.Definitions[clip].Area != AnimationArea.Upper) return;
+        int aim = __instance.Library.IndexOf(AnimationLibrary.RangedAimRecord);
+        if (__result.Technique >= 0 && (__result.Technique != aim || __result.Progress >= 0.5f)) return;
+        int clip = __instance.Library.IndexOfRecord(LowReadyAnimationId);
+        if (clip < 0) return;
 
         // Sample the raise before it reaches shoulder height. The upper-body clip keeps both hands on the rifle.
         __result = __result with { Technique = clip, Progress = LowReadyProgress };
+    }
+
+    private static void RemoveRunningArmSwing(AnimationSystem __instance, int technique,
+        List<(int Index, float Weight)> lower, List<(int Index, float Weight)> upper)
+    {
+        if (technique < 0 || upper.Count == 0 ||
+            __instance.Library.Definitions[technique].Id != LowReadyAnimationId) return;
+
+        // PickGait appends its upper-body locomotion clips after the legs.
+        lower.RemoveRange(lower.Count - upper.Count, upper.Count);
+        upper.Clear();
     }
 
     private static void InstallShotVisuals(ModContext context)
@@ -223,9 +251,19 @@ public sealed class LasgunMod : IMod, IModDataPhase
                     context.KeepTrail(trail.At(trail.ProjectImpact(hit)), trail.Style, seconds: 1f);
                     if (shot.Style.Impact is { } effect && context.HasEffect(effect))
                     {
+                        bool bodyHit = hit.HullHalf != Vector3.Zero;
                         var rebound = Vector3.Normalize(-shot.Direction + Vector3.UnitY * 0.45f);
-                        var anchor = EffectAnchor.At(hit.Point - shot.Direction * 0.35f, AlongShot(rebound));
+                        var position = hit.Point - shot.Direction * 0.35f;
+                        var anchor = EffectAnchor.At(position, AlongShot(rebound));
+                        if (bodyHit) anchor = anchor.Sized(1.55f);
                         context.PlayEffect(effect, anchor, seconds: 0.06f);
+
+                        if (bodyHit)
+                        {
+                            // Overlap the flashes and send the second spray sideways to widen the sparks.
+                            var side = Vector3.Transform(rebound, Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.45f));
+                            context.PlayEffect(effect, EffectAnchor.At(position, AlongShot(side)), seconds: 0.06f);
+                        }
                     }
                     trail.Finished = true;
                 }
@@ -290,7 +328,7 @@ public sealed class LasgunMod : IMod, IModDataPhase
         float stowedOffset = bow.StringId switch
         {
             LasgunItems.LasgunV2Id => 0.65f,
-            RifleItems.BolterId => -0.975f,
+            RifleItems.BolterId => 0.525f,
             RifleItems.StillpiercerId => -0.4f,
             RifleItems.MeltaGunId => -0.65f,
             _ => 1.55f

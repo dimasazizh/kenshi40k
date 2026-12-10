@@ -43,9 +43,7 @@ internal static class LasgunItems
         lasgun.References["meitou ammo"] = [new(OverchargeCell, 0, 0, 0)];
         var toothPick = data.Data.Find(ToothPickId);
         lasgun.Ints["slot"] = toothPick?.GetInt("slot", 0) ?? 0;
-        // Weapon I is two rows tall, so a vertical footprint cannot be placed there.
-        lasgun.Ints["inventory footprint width"] = 4;
-        lasgun.Ints["inventory footprint height"] = 1;
+        RifleItems.FillWeaponOne(lasgun);
         lasgun.Ints["value"] = 1200;
         lasgun.Ints["value 1"] = 2500;
         lasgun.Ints["num shots"] = 100;

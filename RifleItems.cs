@@ -17,19 +17,19 @@ internal static class RifleItems
             "A precision laser cell with six shots.", 1, 2, 0.45f, 140);
 
         var bolter = AddRifle(data, BolterId, "Bolter", "A semi-automatic rifle that fires heavy slugs.",
-            "Bolter/kenshi40k-bolter.mesh", "Bolter/kenshi40k-bolter-icon.png", slugs.StringId, 4, 60, 7f, 2100);
+            "Bolter/kenshi40k-bolter.mesh", "Bolter/kenshi40k-bolter-icon.png", slugs.StringId, 60, 7f, 2100);
         SetBallistics(bolter, (24f, 38f), (36f, 55f), (500, 680), (480f, 620f), (6f, 3.5f), 85);
         SetReload(bolter, 1.2f, 3.2f);
 
         var stillpiercer = AddRifle(data, StillpiercerId, "Stillpiercer", "A long-range precision laser rifle.",
-            "Stillpiercer/kenshi40k-stillpiercer.mesh", "Stillpiercer/kenshi40k-stillpiercer-icon.png", cell.StringId, 6, 6, 6f, 2600);
+            "Stillpiercer/kenshi40k-stillpiercer.mesh", "Stillpiercer/kenshi40k-stillpiercer-icon.png", cell.StringId, 6, 6f, 2600);
         SetBallistics(stillpiercer, (27f, 42f), (39f, 60f), (900, 1300), (900f, 1150f), (3f, 1.4f), 80);
         SetReload(stillpiercer, 1.6f, 4.2f);
 
         var fuel = AddAmmo(data, "12-Kenshi40K.mod", "Melta Fuel Canister", "MeltaGun/kenshi40k-meltagun-fuel.png",
             "A fuel canister for eight short Melta Gun bursts.", 2, 2, 2f, 200);
         var melta = AddRifle(data, MeltaGunId, "Melta Gun", "A close-range weapon that fires a cone of searing heat.",
-            "MeltaGun/kenshi40k-meltagun.mesh", "MeltaGun/kenshi40k-meltagun-icon.png", fuel.StringId, 4, 8, 7.5f, 2300);
+            "MeltaGun/kenshi40k-meltagun.mesh", "MeltaGun/kenshi40k-meltagun-icon.png", fuel.StringId, 8, 7.5f, 2300);
         SetBallistics(melta, (10f, 15f), (14f, 21f), (125, 165), (270f, 335f), (3f, 1.6f), 65);
         SetReload(melta, 1.75f, 4f);
     }
@@ -51,7 +51,7 @@ internal static class RifleItems
     }
 
     private static FcsRecord AddRifle(ModDataContext data, string id, string name, string description, string mesh,
-        string icon, string ammo, int width, int shots, float weight, int value)
+        string icon, string ammo, int shots, float weight, int value)
     {
         var rifle = data.Add(id, FcsRecordType.Crossbow, name);
         rifle.Strings["description"] = description;
@@ -60,13 +60,18 @@ internal static class RifleItems
         rifle.Filenames["icon"] = icon;
         rifle.References["ammo"] = [new(ammo, 0, 0, 0)];
         rifle.Ints["slot"] = data.Data.Find("66534-Newwworld.mod")?.GetInt("slot", 0) ?? 0;
-        rifle.Ints["inventory footprint width"] = width;
-        rifle.Ints["inventory footprint height"] = 1;
+        FillWeaponOne(rifle);
         rifle.Ints["num shots"] = shots;
         rifle.Ints["value"] = value;
         rifle.Ints["value 1"] = value * 2;
         rifle.Floats["weight kg"] = weight;
         return rifle;
+    }
+
+    internal static void FillWeaponOne(FcsRecord weapon)
+    {
+        weapon.Ints["inventory footprint width"] = 10;
+        weapon.Ints["inventory footprint height"] = 2;
     }
 
     private static void SetBallistics(FcsRecord rifle, (float Min, float Max) low, (float Min, float Max) high,

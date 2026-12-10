@@ -1,0 +1,13 @@
+material Kenshi40K/LasgunV2
+{
+    technique
+    {
+        pass
+        {
+            texture_unit diffuseMap
+            {
+                texture kenshi40k-lasgun-v2.dds
+            }
+        }
+    }
+}

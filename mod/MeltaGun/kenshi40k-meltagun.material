@@ -1,0 +1,31 @@
+material Kenshi40K/MeltaGun
+{
+    technique
+    {
+        pass
+        {
+            texture_unit diffuseMap
+            {
+                texture kenshi40k-meltagun.dds
+            }
+        }
+    }
+}
+
+material Kenshi40K/MeltaFlame
+{
+    technique
+    {
+        pass
+        {
+            lighting off
+            scene_blend src_alpha one
+            depth_write off
+            texture_unit
+            {
+                texture kenshi40k-meltagun-flame.png
+                tex_address_mode clamp
+            }
+        }
+    }
+}

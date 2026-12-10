@@ -6,7 +6,9 @@ The Lasgun fires three shots per simulation second once aimed, with its own shot
 
 The standalone Lasgun uses the supplied OBJ, converted to an Ogre mesh with its base-color texture. It loads 100 shots per cell and prefers the standard Lasgun Power Cell. The draft Lasgun Overcharge Cell deals 25% more damage at 20% shorter range. Find all three items in the Meitou debug item catalog. Vendor stock and crafting recipes are pending.
 
-The Bolter fires a short, thick yellow tracer over each heavy slug. A Bolter Slug Drum loads 60 shots, fired individually at up to 1.65 shots per simulation second after aiming. The Stillpiercer is a long-range precision laser rifle with a cool-blue tracer. A Stillpiercer Focus Cell loads six shots, fired at up to 0.65 shots per simulation second. Its projectile is faster than the Bolter's and slower than the Lasgun's. Both rifles and their ammo are available in the debug item catalog.
+**Lasgun V2** is a separate item in the debug catalog with the same stats, ammunition, and firing behavior as the Lasgun. It uses the supplied alternate FBX model and its own inventory icon.
+
+The Bolter fires heavy slugs with a short yellow tracer. A Bolter Slug Drum loads 60 shots, fired individually at up to 1.65 shots per simulation second after aiming. The Stillpiercer is a long-range precision laser rifle with a longer red tracer. A Stillpiercer Focus Cell loads six shots, fired at up to 0.65 shots per simulation second. Its projectile is faster than the Bolter's and slower than the Lasgun's. All three rifles use the same tracer rendering method. Both rifles and their ammo are available in the debug item catalog.
 
 To build on GitHub, open **Actions → Build Kenshi40K → Run workflow**. Leave the version blank to use `mod/meitou.json`, or enter a three-part version for the package. Download `Kenshi40K-<version>.zip` from the run's **Artifacts** section and extract its `Kenshi40K` folder into Kenshi's `mods` folder.
 
@@ -21,10 +23,16 @@ For a smoke test, equip a stock crossbow and its normal bolts, enable Ranged, an
 For the Lasgun, give a character the weapon and one Power Cell through the debug item catalog. At medium range, check the tracer glow and how the rifle sits in the hands while aiming and on the back when stowed. Verify that the weapon stops after 100 shots. Repeat with an Overcharge Cell by itself.
 
 To regenerate the packaged assets from `references/lasgun`, run `py tools/convert_lasgun.py` with Pillow installed. The converter contains the model scale and grip offset.
+To regenerate the Lasgun V2 mesh and texture, run `py tools/convert_lasgun_v2.py` with Pillow installed.
 To regenerate the Bolter and Stillpiercer meshes and textures, run `py tools/convert_rifles.py` with Pillow and a `tar` that can read RAR archives.
+
+## Melta Gun
+
+The Melta Gun fires seven heat pulses per trigger pull, with one straight ahead and six spread around it. It produces a short orange flame cone instead of a tracer. A Melta Fuel Canister provides eight bursts. Give a character both items from the debug catalog to test spread, fuel use, and close-range damage. Run `py tools/convert_meltagun.py` with Pillow to regenerate its mesh and base-color texture.
 
 ### Credits
 Lasgun - "Lasgun" (https://skfb.ly/6VCDq) by D3 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
 Bolter - "bolter sketchfab" (https://skfb.ly/6WGPE) by kevin lauretta is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
 Stillpiercer - "Stillpiercer" (https://skfb.ly/6xRIV) by Artem Goyko is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
 Warhammer 40K Lasgun - "WARHAMMER 40K LASGUN" (https://skfb.ly/pHAYC) by leoxx300 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+Melta - "Meltagun" (https://skfb.ly/prFKX) by rudolfs is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).

@@ -1,0 +1,18 @@
+material Kenshi40K/BolterTracer
+{
+    technique
+    {
+        pass
+        {
+            lighting off
+            scene_blend src_alpha one
+            depth_write off
+            cull_hardware none
+            texture_unit
+            {
+                texture kenshi40k-bolter-tracer.png
+                tex_address_mode clamp
+            }
+        }
+    }
+}

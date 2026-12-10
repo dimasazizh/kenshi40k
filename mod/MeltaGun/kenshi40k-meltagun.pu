@@ -1,0 +1,31 @@
+system Kenshi40K_MeltaBurst
+{
+    technique
+    {
+        visual_particle_quota 20
+        material Kenshi40K/MeltaFlame
+        default_particle_width 20
+        default_particle_height 20
+        renderer Billboard
+        {
+            billboard_type point
+        }
+        emitter Point
+        {
+            force_emission true
+            emission_rate 20
+            direction 0 1 0
+            angle 19
+            time_to_live dyn_random
+            {
+                min 0.26
+                max 0.43
+            }
+            velocity dyn_random
+            {
+                min 155
+                max 315
+            }
+        }
+    }
+}

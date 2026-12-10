@@ -120,5 +120,4 @@ def draw_cell_icon(name, indicator):
 if __name__ == "__main__":
     convert_mesh()
     convert_texture()
-    draw_cell_icon("power-cell", "#8bbba0")
     draw_cell_icon("overcharge-cell", "#f3a052")

@@ -1,0 +1,65 @@
+system Kenshi40K_BolterMuzzleFlash1
+{
+    technique
+    {
+        visual_particle_quota 1
+        material Kenshi40K/BolterMuzzleFlash1
+        default_particle_width 6.0
+        default_particle_height 5.6
+        renderer Billboard
+        {
+            billboard_type point
+        }
+        emitter Point
+        {
+            force_emission true
+            emission_rate 1
+            time_to_live 0.09
+            velocity 0
+        }
+    }
+}
+
+system Kenshi40K_BolterMuzzleFlash2
+{
+    technique
+    {
+        visual_particle_quota 1
+        material Kenshi40K/BolterMuzzleFlash2
+        default_particle_width 7.0
+        default_particle_height 5.8
+        renderer Billboard
+        {
+            billboard_type point
+        }
+        emitter Point
+        {
+            force_emission true
+            emission_rate 1
+            time_to_live 0.12
+            velocity 0
+        }
+    }
+}
+
+system Kenshi40K_BolterMuzzleFlash3
+{
+    technique
+    {
+        visual_particle_quota 1
+        material Kenshi40K/BolterMuzzleFlash3
+        default_particle_width 6.4
+        default_particle_height 6.8
+        renderer Billboard
+        {
+            billboard_type point
+        }
+        emitter Point
+        {
+            force_emission true
+            emission_rate 1
+            time_to_live 0.1
+            velocity 0
+        }
+    }
+}

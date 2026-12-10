@@ -51,10 +51,26 @@ jobs:
             'Lasgun/kenshi40k-lasgun-icon.png', 'Lasgun/kenshi40k-power-cell.png', 'Lasgun/kenshi40k-overcharge-cell.png',
             'Lasgun/kenshi40k-lasgun-tracer.png',
             'Lasgun/kenshi40k-lasgun-muzzle.pu', 'Lasgun/kenshi40k-lasgun-muzzle.png',
+            'Lasgun/kenshi40k-lasgun-muzzle-2.png', 'Lasgun/kenshi40k-lasgun-muzzle-3.png',
+            'LasgunV2/kenshi40k-lasgun-v2.mesh', 'LasgunV2/kenshi40k-lasgun-v2.material',
+            'LasgunV2/kenshi40k-lasgun-v2.dds', 'LasgunV2/kenshi40k-lasgun-v2-icon.png',
             'Bolter/kenshi40k-bolter.mesh', 'Bolter/kenshi40k-bolter.material', 'Bolter/kenshi40k-bolter-ammo.png',
+            'Bolter/kenshi40k-bolter-icon.png',
+            'Bolter/kenshi40k-bolter-tracer.material', 'Bolter/kenshi40k-bolter-tracer.png',
             'Bolter/kenshi40k-bolter-dark.dds', 'Bolter/kenshi40k-bolter-gold.dds', 'Bolter/kenshi40k-bolter-steel.dds',
+            'Bolter/kenshi40k-bolter-muzzle.pu', 'Bolter/kenshi40k-bolter-muzzle.material',
+            'Bolter/kenshi40k-bolter-muzzle-1.png', 'Bolter/kenshi40k-bolter-muzzle-2.png',
+            'Bolter/kenshi40k-bolter-muzzle-3.png',
             'Stillpiercer/kenshi40k-stillpiercer.mesh', 'Stillpiercer/kenshi40k-stillpiercer.material',
-            'Stillpiercer/kenshi40k-stillpiercer.dds', 'Stillpiercer/kenshi40k-stillpiercer-ammo.png'
+            'Stillpiercer/kenshi40k-stillpiercer.dds', 'Stillpiercer/kenshi40k-stillpiercer-ammo.png',
+            'Stillpiercer/kenshi40k-stillpiercer-icon.png',
+            'Stillpiercer/kenshi40k-stillpiercer-muzzle.pu', 'Stillpiercer/kenshi40k-stillpiercer-muzzle.material',
+            'Stillpiercer/kenshi40k-stillpiercer-muzzle-1.png', 'Stillpiercer/kenshi40k-stillpiercer-muzzle-2.png',
+            'Stillpiercer/kenshi40k-stillpiercer-muzzle-3.png',
+            'MeltaGun/kenshi40k-meltagun.mesh', 'MeltaGun/kenshi40k-meltagun.material',
+            'MeltaGun/kenshi40k-meltagun.dds', 'MeltaGun/kenshi40k-meltagun.pu',
+            'MeltaGun/kenshi40k-meltagun-flame.png', 'MeltaGun/kenshi40k-meltagun-fuel.png',
+            'MeltaGun/kenshi40k-meltagun-icon.png', 'MeltaGun/kenshi40k-meltagun-shot.wav'
           )
           foreach ($file in $files) {
             $destination = Join-Path $stage $file

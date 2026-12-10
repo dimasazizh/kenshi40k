@@ -6,31 +6,39 @@ namespace Kenshi40K;
 internal static class LasgunItems
 {
     internal const string LasgunId = "1-Kenshi40K.mod";
+    internal const string LasgunV2Id = "9-Kenshi40K.mod";
     internal const string AssetFolder = "Lasgun";
     private const string ToothPickId = "66534-Newwworld.mod";
     private const string StandardCell = "2-Kenshi40K.mod";
     private const string OverchargeCell = "3-Kenshi40K.mod";
     private const string Material = "4-Kenshi40K.mod";
+    private const string MaterialV2 = "10-Kenshi40K.mod";
 
     public static void Register(ModDataContext data)
     {
-        var material = data.Add(Material, FcsRecordType.MaterialSpecsWeapon, "Kenshi40K Lasgun Finish");
-        material.Filenames["texture map"] = $"{AssetFolder}/kenshi40k-lasgun.dds";
-        material.Floats["overall scale"] = 1f;
-
         AddCell(data, StandardCell, "Lasgun Power Cell", "Standard lasgun ammunition.", "power-cell", 60);
         var overcharge = AddCell(data, OverchargeCell, "Lasgun Overcharge Cell",
             "An experimental lasgun cell that deals more damage at shorter range.", "overcharge-cell", 95);
         overcharge.Floats["meitou damage mult"] = 1.25f;
         overcharge.Floats["meitou range mult"] = 0.8f;
 
-        var lasgun = data.Add(LasgunId, FcsRecordType.Crossbow, "Lasgun");
+        RegisterLasgun(data, LasgunId, "Lasgun", Material, $"{AssetFolder}/kenshi40k-lasgun");
+        RegisterLasgun(data, LasgunV2Id, "Lasgun V2", MaterialV2, "LasgunV2/kenshi40k-lasgun-v2");
+    }
+
+    private static void RegisterLasgun(ModDataContext data, string id, string name, string materialId, string asset)
+    {
+        var material = data.Add(materialId, FcsRecordType.MaterialSpecsWeapon, $"Kenshi40K {name} Finish");
+        material.Filenames["texture map"] = $"{asset}.dds";
+        material.Floats["overall scale"] = 1f;
+
+        var lasgun = data.Add(id, FcsRecordType.Crossbow, name);
         lasgun.Strings["description"] = "An automatic laser rifle powered by interchangeable cells.";
-        lasgun.Filenames["mesh"] = $"{AssetFolder}/kenshi40k-lasgun.mesh";
+        lasgun.Filenames["mesh"] = $"{asset}.mesh";
         lasgun.Filenames["live ammo"] = "";
         lasgun.Bools["auto icon image"] = false;
-        lasgun.Filenames["icon"] = $"{AssetFolder}/kenshi40k-lasgun-icon.png";
-        lasgun.References["material"] = [new(Material, 0, 0, 0)];
+        lasgun.Filenames["icon"] = $"{asset}-icon.png";
+        lasgun.References["material"] = [new(materialId, 0, 0, 0)];
         lasgun.References["ammo"] = [new(StandardCell, 0, 0, 0)];
         lasgun.References["meitou ammo"] = [new(OverchargeCell, 0, 0, 0)];
         var toothPick = data.Data.Find(ToothPickId);

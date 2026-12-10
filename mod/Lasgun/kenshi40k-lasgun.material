@@ -48,3 +48,39 @@ material Kenshi40K/LasgunMuzzleFlash
         }
     }
 }
+
+material Kenshi40K/LasgunMuzzleFlash2
+{
+    technique
+    {
+        pass
+        {
+            lighting off
+            scene_blend src_alpha one
+            depth_write off
+            texture_unit
+            {
+                texture kenshi40k-lasgun-muzzle-2.png
+                tex_address_mode clamp
+            }
+        }
+    }
+}
+
+material Kenshi40K/LasgunMuzzleFlash3
+{
+    technique
+    {
+        pass
+        {
+            lighting off
+            scene_blend src_alpha one
+            depth_write off
+            texture_unit
+            {
+                texture kenshi40k-lasgun-muzzle-3.png
+                tex_address_mode clamp
+            }
+        }
+    }
+}

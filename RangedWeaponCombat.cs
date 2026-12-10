@@ -1,0 +1,130 @@
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using Meitou.Data.Gameplay.Bodies;
+using Meitou.Modding;
+using Meitou.Simulation;
+using Meitou.Simulation.Bodies;
+using Meitou.Simulation.Combat;
+
+namespace Kenshi40K;
+
+public sealed partial class LasgunMod
+{
+    private const float RaiseTime = 0.35f;
+
+    private static readonly ConditionalWeakTable<CharacterCold, RaiseDelay> RaiseDelays = new();
+
+    private sealed class RaiseDelay
+    {
+        public int StartedAt;
+    }
+
+    private static void InstallRangedCombat(ModContext context)
+    {
+        context.AddSystem("lasgun-reload", _ => new AutomaticReload(), SystemAnchor.AfterPart(StandardParts.Combat));
+        context.Harmony.Patch(
+            AccessTools.Method(typeof(CombatSystem), "TickRanged"),
+            prefix: new HarmonyMethod(typeof(LasgunMod), nameof(StartRaiseDelay)));
+        context.Harmony.Patch(
+            AccessTools.Method(typeof(CombatSystem), "Aim"),
+            prefix: new HarmonyMethod(typeof(LasgunMod), nameof(ControlFireCadence)));
+        context.Harmony.Patch(
+            AccessTools.Method(typeof(CombatSystem), "Reload"),
+            prefix: new HarmonyMethod(typeof(LasgunMod), nameof(CompleteInterruptedReload)));
+        context.Harmony.Patch(
+            AccessTools.PropertyGetter(typeof(Fighter), nameof(Fighter.Factors)),
+            postfix: new HarmonyMethod(typeof(LasgunMod), nameof(RemoveRangedGearPenalty)));
+        context.Harmony.Patch(
+            AccessTools.Method(typeof(StatGetter), nameof(StatGetter.Get)),
+            postfix: new HarmonyMethod(typeof(LasgunMod), nameof(RemoveCrossbowPenalty)));
+    }
+
+    private static bool IsLasgun(Fighter? fighter) => IsLasgunId(fighter?.Crossbow?.Data.StringId);
+
+    private static bool IsLasgunId(string? id) => id is LasgunItems.LasgunId or LasgunItems.LasgunV2Id;
+
+    private static void StartRaiseDelay(CharacterCold cold, ref CombatSlot s, int now)
+    {
+        if (StyleFor(cold.Fighter?.Crossbow?.Data.StringId) is null) return;
+        if (!cold.RangedCombatMode || (s.RangedState == (byte)RangedStates.NoTarget && s.TargetSlot >= 0))
+            RaiseDelays.GetValue(cold, _ => new RaiseDelay()).StartedAt = now;
+    }
+
+    private static void ControlFireCadence(World world, CharacterCold cold, ref CombatSlot s, int now, float dt)
+    {
+        var weaponId = cold.Fighter?.Crossbow?.Data.StringId;
+        if (StyleFor(weaponId) is not { } style) return;
+
+        float raiseRemaining = RaiseDelays.TryGetValue(cold, out var raise)
+            ? RaiseTime - (now - raise.StartedAt) * world.TickSeconds
+            : 0f;
+        if (s.Shots == 0)
+        {
+            if (raiseRemaining > 0.000001f)
+                s.Steady = Math.Max(s.Steady, dt + raiseRemaining);
+            return;
+        }
+
+        // Use the existing shot tick so reloading and switching targets respect the same fire interval.
+        float elapsed = (now - s.ShotTick) * world.TickSeconds;
+        // A 60-round drum divides evenly into groups of three.
+        float interval = weaponId == RifleItems.BolterId && s.Loaded % 3 == 0
+            ? 1.4f
+            : 1f / style.Cadence;
+        float remaining = Math.Max(raiseRemaining, interval - elapsed);
+        // Aim ticks down Steady before checking the line of fire and still grants normal aiming XP.
+        s.Steady = remaining > 0.000001f ? dt + remaining : 0f;
+    }
+
+    private static void CompleteInterruptedReload(CharacterCold cold, ref CombatSlot s, float dt)
+    {
+        if (s.ReloadLeft <= dt || !IsLasgun(cold.Fighter)) return;
+
+        s.ReloadTime = dt;
+        s.ReloadLeft = dt;
+    }
+
+    private static void RemoveRangedGearPenalty(Fighter __instance, ref StatFactors __result)
+    {
+        if (IsLasgun(__instance))
+        {
+            __result = __result with { Ranged = Math.Max(1f, __result.Ranged) };
+        }
+    }
+
+    private static void RemoveCrossbowPenalty(CharacterCold c, StatsEnumerated stat, bool unmodified, ref float __result)
+    {
+        if (!unmodified && stat == StatsEnumerated.Crossbows && IsLasgun(c.Fighter) && c.Stats is { } stats)
+        {
+            __result = Math.Max(__result, stats.Stored(stat));
+        }
+    }
+
+    private sealed class AutomaticReload : ICombatSpeedFilter, IWorldReady
+    {
+        public void Ready(World world, bool fromSave)
+        {
+            PendingShots.Clear();
+            PendingImpacts.Clear();
+        }
+
+        public float Rate(World world, in CombatSpeedAsk ask)
+        {
+            if (ask.Kind != CombatSpeedKind.Reload ||
+                !world.Characters.TryResolveNext(ask.Character, out int slot) ||
+                world.Characters.Cold(slot) is not { Fighter.Crossbow: { } crossbow } shooter ||
+                !IsLasgunId(crossbow.Data.StringId))
+            {
+                return ask.Rate;
+            }
+
+            float crossbows = StatGetter.Get(shooter, StatsEnumerated.Crossbows, unmodified: false);
+            float dexterity = StatGetter.Get(shooter, StatsEnumerated.Dexterity, unmodified: false);
+            float skill = RangedFormulas.SkillBlend(crossbows, dexterity);
+            float normalTime = RangedFormulas.ReloadTime(skill, crossbow.Stats.ReloadMin, crossbow.Stats.ReloadMax);
+
+            // Chamber within one simulation tick. Meitou still checks for and consumes the original ammunition.
+            return Math.Max(ask.Rate, normalTime / (world.TickSeconds * 0.5f));
+        }
+    }
+}

@@ -2,6 +2,10 @@
 
 The Lasgun fires three shots per simulation second once aimed, with its own shot sound and a bright red tracer. Its invisible projectile travels at twice its original speed. Ammunition, targeting and line-of-fire checks still apply. While the Lasgun is equipped, effective Crossbows skill has a floor at the character's trained value. Stock crossbows use their normal cadence, reloads, skill penalties, bolt models, and sounds.
 
+## Moving in combat
+
+Right-click the ground once to reposition selected fighters while they face and attack their current targets. Forward and sideways movement use 70% of their selected speed, and backpedaling uses 60%. Fighters hold the new position and keep attacking when the target is in range. Double right-click the same spot to disengage and move normally. Shift-right-click still queues a move.
+
 ## Build and install
 
 The standalone Lasgun uses the supplied OBJ, converted to an Ogre mesh with its base-color texture. It loads 100 shots per cell and prefers the standard Lasgun Power Cell. The draft Lasgun Overcharge Cell deals 25% more damage at 20% shorter range. Find all three items in the Meitou debug item catalog. Vendor stock and crafting recipes are pending.

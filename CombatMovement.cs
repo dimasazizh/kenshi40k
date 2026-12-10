@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
+using Meitou.Data.Fcs;
+using Meitou.Data.Gameplay;
 using Meitou.Game;
 using Meitou.Modding;
 using Meitou.Simulation;
@@ -56,6 +58,37 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
             prefix: new HarmonyMethod(typeof(CombatMovement), nameof(KeepRepositionPath)));
         harmony.Patch(AccessTools.Method(typeof(MovementSystem), "PathSpeed"),
             postfix: new HarmonyMethod(typeof(CombatMovement), nameof(AdjustCombatMoveSpeed)));
+        harmony.Patch(AccessTools.Method(typeof(MovementSystem), "StepBody"),
+            prefix: new HarmonyMethod(typeof(CombatMovement), nameof(SlowCombatStep)));
+        harmony.Patch(AccessTools.Method(typeof(AnimationSystem), "PickGait"),
+            postfix: new HarmonyMethod(typeof(CombatMovement), nameof(FillMissingRifleGait)));
+    }
+
+    internal static void ConfigureShotAnimations(ModDataContext data)
+    {
+        foreach (var record in data.Data.OfType(FcsRecordType.Animation))
+        {
+            if (record.Name is AnimationLibrary.RangedAimRecord or AnimationLibrary.RangedReloadRecord)
+                data.Edit(record.StringId).Strings["layer"] = "upper";
+        }
+    }
+
+    private static void FillMissingRifleGait(AnimationSystem __instance, CharacterCold cold, in AnimationStance stance,
+        float speed, List<(int Index, float Weight)> lower, List<(int Index, float Weight)> upper,
+        ref int legs, float legsShare)
+    {
+        if (legs != 0 || legsShare <= 0 || MathF.Abs(speed) < AnimationSystem.MovingSpeed ||
+            !cold.RangedCombatMode || cold.Fighter?.Crossbow is null) return;
+
+        // Some combat stances lack a matching leg clip at the requested speed. Reuse the ordinary
+        // gait; the animation clock still receives signed speed and runs backwards when retreating.
+        upper.Clear(); // PickGait already copied any upper clips to the combined list.
+        var walking = stance with { Combat = false, Right = HandHold.Empty };
+        __instance.Library.Movement(AnimationArea.Lower, MathF.Abs(speed), walking, upper);
+        for (int k = 0; k < upper.Count; k++)
+            upper[k] = (upper[k].Index, upper[k].Weight * legsShare);
+        lower.InsertRange(0, upper);
+        legs = upper.Count;
     }
 
     private static bool MarkPlayerMove(PlayerInterface __instance, Vector3 target, bool queued)
@@ -239,7 +272,7 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
         in CharacterHot p, in CharacterHot n, CharacterCold cold, ref float __result)
     {
         if (world.SystemOf<CombatMovement>() is not { } movement ||
-            !movement.moves.TryGetValue(world.Characters.IdOf(i), out var move) ||
+            !movement.moves.ContainsKey(world.Characters.IdOf(i)) ||
             n.PathCursor >= cold.Path.Length)
         {
             return;
@@ -250,10 +283,18 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
         if (mode == SpeedMode.Group && cold.SpeedOverride <= 0)
             speed = MathF.Min(speed, __instance._groupSpeeds.Of(world, i, cold, p.Position));
 
-        var direction = cold.Path[n.PathCursor] - p.Position;
+        __result = speed;
+    }
+
+    private static void SlowCombatStep(World world, int i, in CharacterHot p, ref MovementSystem.StepState s)
+    {
+        if (world.SystemOf<CombatMovement>() is not { } movement ||
+            !movement.moves.TryGetValue(world.Characters.IdOf(i), out var move)) return;
+
+        // Apply once after steering, braking and acceleration, to the speed used for actual travel.
         var facing = world.Characters.Previous[move.Target.Slot].Position - p.Position;
-        bool backwards = direction.X * facing.X + direction.Z * facing.Z < 0;
-        __result = speed * (backwards ? BackpedalSpeed : ForwardAndSidewaysSpeed);
+        bool backwards = s.Dir.X * facing.X + s.Dir.Y * facing.Z < 0;
+        s.Speed *= backwards ? BackpedalSpeed : ForwardAndSidewaysSpeed;
     }
 
     public void Hash(ref StateHasher hasher)

@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "references" / "lasgun"
 OUTPUT = ROOT / "mod" / "Lasgun"
-MODEL_SCALE = 16
+MODEL_SCALE = 12.8
 GRIP_X = -0.20
 GRIP_Y = -0.085
 
@@ -28,10 +28,10 @@ def convert_mesh():
         if kind == "v":
             x, y, z = map(float, values)
             # The crossbow hand attachment aims along local +Y. Put the grip at its origin.
-            positions.append(((y - GRIP_Y) * MODEL_SCALE, (x - GRIP_X) * MODEL_SCALE, -z * MODEL_SCALE))
+            positions.append(((GRIP_Y - y) * MODEL_SCALE, (x - GRIP_X) * MODEL_SCALE, z * MODEL_SCALE))
         elif kind == "vn":
             x, y, z = map(float, values)
-            normals.append((y, x, -z))
+            normals.append((-y, x, z))
         elif kind == "vt":
             u, v = map(float, values)
             uvs.append((u, 1 - v))

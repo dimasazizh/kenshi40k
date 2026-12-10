@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Reflection.Emit;
 using HarmonyLib;
+using Meitou.Data;
+using Meitou.Data.Characters;
 using Meitou.Data.Gameplay.Bodies;
 using Meitou.Modding;
 using Meitou.Simulation;
@@ -17,26 +19,34 @@ public sealed class LasgunMod : IMod, IModDataPhase
     private const string ShotSound = "Lasgun/lasgun-shot.wav";
     private const string MuzzleFlash = "Kenshi40K_LasgunMuzzleFlash";
     // Measured from the packaged mesh in the crossbow hand attachment's local coordinates.
-    private static readonly Vector3 MuzzleOffset = new(2.2f, 10.3f, 0f);
+    private static readonly Vector3 MuzzleOffset = new(-1.75f, 8.2f, 0f);
     private static ModContext? audioContext;
     private static readonly ConcurrentQueue<VisualShot> PendingShots = new();
 
-    private readonly record struct VisualShot(int Id, CharacterId Shooter, Vector3 Origin, Vector3 Direction);
+    private readonly record struct VisualShot(int Id, CharacterId Shooter, Vector3 Origin, Vector3 Direction, float AimDistance);
 
-    private sealed class VisibleTrail(VisualShot shot)
+    private sealed class VisibleTrail(VisualShot shot, Vector3 muzzle)
     {
         public VisualShot Shot { get; } = shot;
         public long Started { get; } = Stopwatch.GetTimestamp();
         public bool ReachedProjectile { get; set; }
         public bool Finished { get; set; }
         public EffectAnchor At(Vector3 point) => EffectAnchor.Tracked($"lasgun-{Shot.Id}", point);
+
+        public Vector3 Project(Vector3 point)
+        {
+            // A single visual ray meets the simulation ray at the intended target's depth.
+            float distance = Math.Max(0f, Vector3.Dot(point - Shot.Origin, Shot.Direction));
+            var aim = Shot.Origin + Shot.Direction * Shot.AimDistance;
+            return muzzle + (aim - muzzle) * (distance / Shot.AimDistance);
+        }
     }
 
     private static readonly TrailStyle Laser = new()
     {
         // The ribbon covers the halo. The texture concentrates brightness along its axis.
-        Width = 1.75f,
-        EndWidth = 0.72f,
+        Width = 2.5f,
+        EndWidth = 1.05f,
         Seconds = 0.75f,
         Colour = new Vector4(4f, 1.9f, 1.5f, 1f),
         EndColour = new Vector4(3.2f, 0.72f, 0.50f, 0f),
@@ -52,6 +62,9 @@ public sealed class LasgunMod : IMod, IModDataPhase
         context.Harmony.Patch(
             AccessTools.Method(typeof(CombatSystem), "ApplyFire"),
             transpiler: new HarmonyMethod(typeof(LasgunMod), nameof(TrackLasgunProjectile)));
+        context.Harmony.Patch(
+            AccessTools.Method(typeof(CharacterAppearance), "AddCrossbow"),
+            postfix: new HarmonyMethod(typeof(LasgunMod), nameof(PlaceStowedLasgun)));
         var combatSound = AccessTools.Method(typeof(CombatSystem), "Sound");
         if (combatSound is not null)
         {
@@ -77,13 +90,13 @@ public sealed class LasgunMod : IMod, IModDataPhase
     private static void InstallShotVisuals(ModContext context)
     {
         var trails = new List<VisibleTrail>();
-        var endpoints = new Dictionary<(int Id, CharacterId Shooter), (Vector3 Position, bool Body)>();
+        var endpoints = new Dictionary<(int Id, CharacterId Shooter), Vector3>();
         context.AddCombatHitFeed(hits =>
         {
             foreach (var hit in hits)
             {
                 if (hit.Source == CombatHitSource.Projectile)
-                    endpoints[(hit.Sequence, hit.Attacker)] = (hit.VictimPosition + Vector3.UnitY * 9f, true);
+                    endpoints[(hit.Sequence, hit.Attacker)] = hit.VictimPosition + Vector3.UnitY * 9f;
             }
         });
         context.AddProjectileFeed(shots =>
@@ -91,7 +104,7 @@ public sealed class LasgunMod : IMod, IModDataPhase
             foreach (var shot in shots)
             {
                 if (shot.Change == ProjectileChange.Landed)
-                    endpoints.TryAdd((shot.Id, shot.Shooter), (shot.Position, false));
+                    endpoints.TryAdd((shot.Id, shot.Shooter), shot.Position);
             }
         });
         context.AddFrame(_ =>
@@ -107,16 +120,13 @@ public sealed class LasgunMod : IMod, IModDataPhase
                 }
                 else if (endpoints.Remove((shot.Id, shot.Shooter), out var hit))
                 {
-                    // Body hits report the victim's root. Project the torso onto the shot path.
-                    var point = hit.Body
-                        ? shot.Origin + shot.Direction * Math.Max(0f, Vector3.Dot(hit.Position - shot.Origin, shot.Direction))
-                        : hit.Position;
-                    context.KeepTrail(trail.At(point), Laser, seconds: 1f);
+                    // Finish along the same visual ray when the simulation reports an impact.
+                    context.KeepTrail(trail.At(trail.Project(hit)), Laser, seconds: 1f);
                     trail.Finished = true;
                 }
                 else if (context.DrawnAt(EffectAnchor.Projectile(shot.Id)) is { } point)
                 {
-                    context.KeepTrail(trail.At(point), Laser, seconds: 1f);
+                    context.KeepTrail(trail.At(trail.Project(point)), Laser, seconds: 1f);
                     trail.ReachedProjectile = true;
                 }
                 else if (trail.ReachedProjectile || Stopwatch.GetElapsedTime(trail.Started).TotalSeconds > 0.3)
@@ -133,7 +143,7 @@ public sealed class LasgunMod : IMod, IModDataPhase
                 if (context.HasEffect(MuzzleFlash))
                     context.PlayEffect(MuzzleFlash, position, seconds: 0.06f, tint: new Vector3(3.5f, 2.5f, 2f));
 
-                var trail = new VisibleTrail(shot);
+                var trail = new VisibleTrail(shot, position);
                 context.KeepTrail(trail.At(position), Laser, seconds: 1f);
                 trails.Add(trail);
             }
@@ -148,6 +158,25 @@ public sealed class LasgunMod : IMod, IModDataPhase
     }
 
     private static bool IsLasgun(Fighter? fighter) => fighter?.Crossbow?.Data.StringId == LasgunItems.LasgunId;
+
+    private static void PlaceStowedLasgun(CharacterAppearance __instance, GameRecord bow)
+    {
+        if (bow.StringId != LasgunItems.LasgunId) return;
+
+        for (int i = __instance.Parts.Count - 1; i >= 0; i--)
+        {
+            var part = __instance.Parts[i];
+            if (part.Record != bow || part.Field != "mesh" || part.Point == "hands") continue;
+
+            __instance.Parts[i] = part with
+            {
+                PointOffset = new Vector3(0f, 0f, 0.5f),
+                Local = Matrix4x4.CreateRotationY(-MathF.PI / 2f) *
+                    Matrix4x4.CreateTranslation(0f, -2.45f, 0f)
+            };
+            break;
+        }
+    }
 
     private static IEnumerable<CodeInstruction> TrackLasgunProjectile(IEnumerable<CodeInstruction> source)
     {
@@ -172,7 +201,9 @@ public sealed class LasgunMod : IMod, IModDataPhase
         if (IsLasgun(world.Characters.Cold(shot.Shooter)?.Fighter))
         {
             var shooter = new CharacterId(shot.Shooter, shot.ShooterGeneration);
-            PendingShots.Enqueue(new VisualShot(shot.Id, shooter, shot.Position, shot.Direction));
+            var aim = world.Characters.Previous[shot.Target].Position + Vector3.UnitY * 9f;
+            float aimDistance = Math.Max(1f, Vector3.Dot(aim - shot.Position, shot.Direction));
+            PendingShots.Enqueue(new VisualShot(shot.Id, shooter, shot.Position, shot.Direction, aimDistance));
             while (PendingShots.Count > 16) PendingShots.TryDequeue(out _);
         }
         flight.Add(shot);

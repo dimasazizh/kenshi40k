@@ -74,7 +74,7 @@ def convert_bolter():
         suffix, source = materials[group]
         name = f"Kenshi40K/Bolter/{suffix}"
         texture = f"kenshi40k-bolter-{suffix}.dds"
-        parts.append((name, *geometry(positions, normals, uvs, faces, (-124, -64), 0.0325, 1)))
+        parts.append((name, *geometry(positions, normals, uvs, faces, (-124, -64), 0.024375, 1)))
         textures[name] = texture
         write_texture(reference / "textures" / source, output / texture, 512)
     write_mesh_parts(output / "kenshi40k-bolter.mesh", parts)

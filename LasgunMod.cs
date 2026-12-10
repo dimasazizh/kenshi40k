@@ -87,7 +87,7 @@ public sealed class LasgunMod : IMod, IModDataPhase
     private static readonly ShotStyle LasgunStyle = new(ShotsPerSecond, MuzzleOffset, Laser,
         new FlashStyle(MuzzleFlash, 3, new Vector3(3.5f, 2.5f, 2f)));
     private static readonly ShotStyle LasgunV2Style = LasgunStyle with { Muzzle = new(-1.26f, 9.14f, 0f) };
-    private static readonly ShotStyle BolterStyle = new(1.65f, new(-1.85f, 9.05f, 0f),
+    private static readonly ShotStyle BolterStyle = new(1.65f, new(-1.3875f, 6.7875f, 0f),
         Laser with
         {
             Seconds = 0.10f,
@@ -99,7 +99,7 @@ public sealed class LasgunMod : IMod, IModDataPhase
     private static readonly ShotStyle StillpiercerStyle = new(0.65f, new(-0.96f, 12.15f, 0f),
         Laser with { Seconds = 0.6f },
         new FlashStyle("Kenshi40K_StillpiercerMuzzleFlash", 3, new Vector3(1.7f, 3.4f, 4f)));
-    private static readonly ShotStyle MeltaStyle = new(0.85f, new(-2.04f, 10.0f, 0f), null,
+    private static readonly ShotStyle MeltaStyle = new(0.85f, new(-1.632f, 8.0f, 0f), null,
         new FlashStyle("Kenshi40K_MeltaBurst", 1, new Vector3(3.5f, 2.6f, 1.45f)));
 
     private static ShotStyle? StyleFor(string? id) => id switch
@@ -120,6 +120,7 @@ public sealed class LasgunMod : IMod, IModDataPhase
 
     public void Initialize(ModContext context)
     {
+        WeaponIcons.Install(context);
         audioContext = context;
         context.AddSystem("lasgun-reload", _ => new AutomaticReload(), SystemAnchor.AfterPart(StandardParts.Combat));
         context.Harmony.Patch(
@@ -249,9 +250,9 @@ public sealed class LasgunMod : IMod, IModDataPhase
         float stowedOffset = bow.StringId switch
         {
             LasgunItems.LasgunV2Id => 0.65f,
-            RifleItems.BolterId => -1.3f,
+            RifleItems.BolterId => -0.975f,
             RifleItems.StillpiercerId => -0.4f,
-            RifleItems.MeltaGunId => -2.05f,
+            RifleItems.MeltaGunId => -0.65f,
             _ => 1.55f
         };
 
@@ -351,7 +352,8 @@ public sealed class LasgunMod : IMod, IModDataPhase
 
     private static void ControlFireCadence(World world, CharacterCold cold, ref CombatSlot s, int now, float dt)
     {
-        if (StyleFor(cold.Fighter?.Crossbow?.Data.StringId) is not { } style) return;
+        var weaponId = cold.Fighter?.Crossbow?.Data.StringId;
+        if (StyleFor(weaponId) is not { } style) return;
 
         float raiseRemaining = RaiseDelays.TryGetValue(cold, out var raise)
             ? RaiseTime - (now - raise.StartedAt) * world.TickSeconds
@@ -365,7 +367,11 @@ public sealed class LasgunMod : IMod, IModDataPhase
 
         // Use the existing shot tick so reloading and switching targets respect the same fire interval.
         float elapsed = (now - s.ShotTick) * world.TickSeconds;
-        float remaining = Math.Max(raiseRemaining, 1f / style.Cadence - elapsed);
+        // A 60-round drum divides evenly into groups of three.
+        float interval = weaponId == RifleItems.BolterId && s.Loaded % 3 == 0
+            ? 1.4f
+            : 1f / style.Cadence;
+        float remaining = Math.Max(raiseRemaining, interval - elapsed);
         // Aim ticks down Steady before checking the line of fire and still grants normal aiming XP.
         s.Steady = remaining > 0.000001f ? dt + remaining : 0f;
     }

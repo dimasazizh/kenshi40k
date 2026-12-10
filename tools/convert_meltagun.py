@@ -70,7 +70,7 @@ def convert():
     vertices, indices = [], []
     for part in read_parts():
         # The FBX assembly faces +X. Match the rifle hand attachment and place the grip at its origin.
-        part_vertices, part_indices = geometry(*part, (-20, -8), 0.19, 1)
+        part_vertices, part_indices = geometry(*part, (-20, -8), 0.152, 1)
         indices.extend(index + len(vertices) for index in part_indices)
         vertices.extend(part_vertices)
 

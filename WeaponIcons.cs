@@ -1,0 +1,39 @@
+using HarmonyLib;
+using Meitou.Data.Gameplay;
+using Meitou.Modding;
+
+namespace Kenshi40K;
+
+internal static class WeaponIcons
+{
+    private const string RecordSuffix = "-Kenshi40K.mod";
+    private static string modFolder = "";
+
+    public static void Install(ModContext context)
+    {
+        modFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(context.Folder));
+        context.Harmony.Patch(
+            AccessTools.Method(typeof(ItemIcons), nameof(ItemIcons.Choose)),
+            prefix: new HarmonyMethod(typeof(WeaponIcons), nameof(ChooseModIcon)));
+    }
+
+    private static bool ChooseModIcon(ItemIcons __instance, string record, ref ItemIconChoice __result)
+    {
+        if (!record.EndsWith(RecordSuffix, StringComparison.Ordinal) ||
+            __instance.Database.Find(record) is not { } item ||
+            ItemIcons.Renders(item) ||
+            ItemIcons.StaticIconOf(item) is not { Length: > 0 } icon)
+        {
+            return true;
+        }
+
+        // Meitou's normal resolver searches the Icons group. Our PNGs live with each weapon.
+        var path = Path.GetFullPath(icon.Replace('\\', '/'), modFolder);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!path.StartsWith(modFolder + Path.DirectorySeparatorChar, comparison) || !File.Exists(path))
+            return true;
+
+        __result = new ItemIconChoice(ItemIconSource.File, path);
+        return false;
+    }
+}

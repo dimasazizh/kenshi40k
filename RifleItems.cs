@@ -39,6 +39,7 @@ internal static class RifleItems
     {
         var ammo = data.Add(id, FcsRecordType.Item, name);
         ammo.Strings["description"] = description;
+        ammo.Bools["auto icon image"] = false;
         ammo.Filenames["icon"] = icon;
         ammo.Ints["item function"] = 16;
         ammo.Ints["inventory footprint width"] = width;

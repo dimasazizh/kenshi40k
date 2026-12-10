@@ -88,9 +88,11 @@ def convert_texture():
 
 
 def write_texture(source_path, output_path, size):
-    # Pillow's RGB DDS payload is uncompressed BGR. Write a full mip chain.
+    # Meitou reads held-item diffuse alpha as gloss. Keep the paint and metal matte.
+    # Pillow's RGBA DDS payload is uncompressed BGRA.
     with Image.open(source_path) as source:
-        image = source.convert("RGB").resize((size, size), Image.Resampling.LANCZOS)
+        image = source.convert("RGB").resize((size, size), Image.Resampling.LANCZOS).convert("RGBA")
+    image.putalpha(8)
     levels = []
     while True:
         stream = BytesIO()

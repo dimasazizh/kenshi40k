@@ -71,6 +71,7 @@ internal static class LasgunItems
     {
         var cell = data.Add(id, FcsRecordType.Item, name);
         cell.Strings["description"] = description;
+        cell.Bools["auto icon image"] = false;
         cell.Filenames["icon"] = $"{AssetFolder}/kenshi40k-{icon}.png";
         cell.Ints["item function"] = 16; // FCS ItemFunction.Ammo
         cell.Ints["inventory footprint width"] = 1;

@@ -1,0 +1,45 @@
+system Kenshi40K_BolterImpact
+{
+    technique
+    {
+        visual_particle_quota 1
+        material Kenshi40K/BolterMuzzleFlash2
+        default_particle_width 4.8
+        default_particle_height 4.8
+        renderer Billboard
+        {
+            billboard_type point
+        }
+        emitter Point
+        {
+            force_emission true
+            emission_rate 1
+            time_to_live 0.10
+            velocity 0
+        }
+    }
+    technique
+    {
+        visual_particle_quota 14
+        material Kenshi40K/BolterMuzzleFlash3
+        default_particle_width 1.05
+        default_particle_height 1.05
+        renderer Billboard
+        {
+            billboard_type point
+        }
+        emitter Point
+        {
+            force_emission true
+            emission_rate 14
+            direction 0 1 0
+            angle 70
+            time_to_live 0.24
+            velocity dyn_random
+            {
+                min 24
+                max 53
+            }
+        }
+    }
+}

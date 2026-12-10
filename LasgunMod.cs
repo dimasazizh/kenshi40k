@@ -6,11 +6,14 @@ using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Meitou.Data;
 using Meitou.Data.Characters;
+using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
+using Meitou.Data.Gameplay.Combat;
 using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Combat;
+using Meitou.Simulation.Movement;
 
 namespace Kenshi40K;
 
@@ -18,6 +21,7 @@ public sealed class LasgunMod : IMod, IModDataPhase
 {
     private const float ShotsPerSecond = 3f;
     private const float RaiseTime = 0.35f;
+    private const float LowReadyProgress = 0.24f;
     private const string ShotSound = "Lasgun/lasgun-shot.wav";
     private const string MeltaShotSound = "MeltaGun/kenshi40k-meltagun-shot.wav";
     private const string MuzzleFlash = "Kenshi40K_LasgunMuzzleFlash";
@@ -38,7 +42,8 @@ public sealed class LasgunMod : IMod, IModDataPhase
         public string Pick() => Variants == 1 ? Effect : $"{Effect}{Random.Shared.Next(1, Variants + 1)}";
     }
 
-    private sealed record ShotStyle(float Cadence, Vector3 Muzzle, TrailStyle? Trail, FlashStyle Flash);
+    private sealed record ShotStyle(float Cadence, Vector3 Muzzle, TrailStyle? Trail, FlashStyle Flash,
+        string? Impact = null);
     private readonly record struct VisualShot(int Id, CharacterId Shooter, Vector3 Origin, Vector3 Direction,
         float AimDistance, ShotStyle Style);
     private readonly record struct VisualImpact(int Id, CharacterId Shooter, Vector3 Point,
@@ -85,7 +90,7 @@ public sealed class LasgunMod : IMod, IModDataPhase
     };
 
     private static readonly ShotStyle LasgunStyle = new(ShotsPerSecond, MuzzleOffset, Laser,
-        new FlashStyle(MuzzleFlash, 3, new Vector3(3.5f, 2.5f, 2f)));
+        new FlashStyle(MuzzleFlash, 3, new Vector3(3.5f, 2.5f, 2f)), "Kenshi40K_LaserImpact");
     private static readonly ShotStyle LasgunV2Style = LasgunStyle with { Muzzle = new(-1.26f, 9.14f, 0f) };
     private static readonly ShotStyle BolterStyle = new(1.65f, new(-1.3875f, 6.7875f, 0f),
         Laser with
@@ -95,10 +100,10 @@ public sealed class LasgunMod : IMod, IModDataPhase
             EndColour = new Vector4(3.2f, 2.65f, 0.15f, 0f),
             Material = "Kenshi40K/BolterTracer"
         },
-        new FlashStyle("Kenshi40K_BolterMuzzleFlash", 3, new Vector3(4f, 3.2f, 1.5f)));
+        new FlashStyle("Kenshi40K_BolterMuzzleFlash", 3, new Vector3(4f, 3.2f, 1.5f)), "Kenshi40K_BolterImpact");
     private static readonly ShotStyle StillpiercerStyle = new(0.65f, new(-0.96f, 12.15f, 0f),
         Laser with { Seconds = 0.6f },
-        new FlashStyle("Kenshi40K_StillpiercerMuzzleFlash", 3, new Vector3(1.7f, 3.4f, 4f)));
+        new FlashStyle("Kenshi40K_StillpiercerMuzzleFlash", 3, new Vector3(1.7f, 3.4f, 4f)), "Kenshi40K_LaserImpact");
     private static readonly ShotStyle MeltaStyle = new(0.85f, new(-1.632f, 8.0f, 0f), null,
         new FlashStyle("Kenshi40K_MeltaBurst", 1, new Vector3(3.5f, 2.6f, 1.45f)));
 
@@ -130,8 +135,14 @@ public sealed class LasgunMod : IMod, IModDataPhase
             AccessTools.Method(typeof(CombatSystem), nameof(CombatSystem.BoltHit)),
             postfix: new HarmonyMethod(typeof(LasgunMod), nameof(RecordBodyImpact)));
         context.Harmony.Patch(
+            AccessTools.Method(typeof(ProjectileFlight), "Land"),
+            prefix: new HarmonyMethod(typeof(LasgunMod), nameof(RecordSurfaceImpact)));
+        context.Harmony.Patch(
             AccessTools.Method(typeof(CharacterAppearance), "AddCrossbow"),
             postfix: new HarmonyMethod(typeof(LasgunMod), nameof(PlaceStowedRifle)));
+        context.Harmony.Patch(
+            AccessTools.Method(typeof(AnimationSystem), "ViewOf"),
+            postfix: new HarmonyMethod(typeof(LasgunMod), nameof(UseRunningLowReady)));
         var combatSound = AccessTools.Method(typeof(CombatSystem), "Sound");
         if (combatSound is not null)
         {
@@ -155,6 +166,29 @@ public sealed class LasgunMod : IMod, IModDataPhase
             postfix: new HarmonyMethod(typeof(LasgunMod), nameof(RemoveCrossbowPenalty)));
 
         InstallShotVisuals(context);
+    }
+
+    private static void UseRunningLowReady(AnimationSystem __instance, World world, CharacterId id,
+        CharacterCold cold, ref CombatView __result)
+    {
+        if (__result.Technique >= 0 || __result.StumbleClip >= 0 ||
+            cold.DrawnWeapon != HandHold.OfCategory((int)WeaponCategory.Bow).Weapon ||
+            StyleFor(cold.Fighter?.Crossbow?.Data.StringId) is null ||
+            cold.WaterState == 3 || !cold.CarriedBy.IsNone ||
+            cold.Medical is { Incapacitated: true } or { Prone: true })
+        {
+            return;
+        }
+
+        var movement = world.Characters.Next[id.Slot];
+        float horizontalSpeed = new Vector2(movement.Velocity.X, movement.Velocity.Z).Length();
+        if (horizontalSpeed <= movement.WalkSpeed + 0.25f) return;
+
+        int clip = __instance.Library.IndexOf(AnimationLibrary.RangedAimRecord);
+        if (clip < 0 || __instance.Library.Definitions[clip].Area != AnimationArea.Upper) return;
+
+        // Sample the raise before it reaches shoulder height. The upper-body clip keeps both hands on the rifle.
+        __result = __result with { Technique = clip, Progress = LowReadyProgress };
     }
 
     private static void InstallShotVisuals(ModContext context)
@@ -187,6 +221,12 @@ public sealed class LasgunMod : IMod, IModDataPhase
                 {
                     // Finish along the same visual ray when the simulation reports an impact.
                     context.KeepTrail(trail.At(trail.ProjectImpact(hit)), trail.Style, seconds: 1f);
+                    if (shot.Style.Impact is { } effect && context.HasEffect(effect))
+                    {
+                        var rebound = Vector3.Normalize(-shot.Direction + Vector3.UnitY * 0.45f);
+                        var anchor = EffectAnchor.At(hit.Point - shot.Direction * 0.35f, AlongShot(rebound));
+                        context.PlayEffect(effect, anchor, seconds: 0.06f);
+                    }
                     trail.Finished = true;
                 }
                 else if (context.DrawnAt(EffectAnchor.Projectile(shot.Id)) is { } point)
@@ -324,8 +364,19 @@ public sealed class LasgunMod : IMod, IModDataPhase
         var segment = p.Direction * (p.Speed * world.TickSeconds);
         if (!CombatSystem.HitHull(p.Position, segment, feet, half, out float enter)) return;
 
-        var shooter = new CharacterId(p.Shooter, p.ShooterGeneration);
-        PendingImpacts.Enqueue(new VisualImpact(p.Id, shooter, p.Position + segment * enter, feet, half));
+        QueueImpact(p, p.Position + segment * enter, feet, half);
+    }
+
+    private static void RecordSurfaceImpact(ref Projectile p, Vector3 at)
+    {
+        // A grazing shot can be discarded without ever publishing a Landed event.
+        if (!p.Turret && p.Mesh is not { Length: > 0 }) QueueImpact(p, at);
+    }
+
+    private static void QueueImpact(in Projectile projectile, Vector3 point, Vector3 feet = default, Vector3 half = default)
+    {
+        var shooter = new CharacterId(projectile.Shooter, projectile.ShooterGeneration);
+        PendingImpacts.Enqueue(new VisualImpact(projectile.Id, shooter, point, feet, half));
         while (PendingImpacts.Count > 256) PendingImpacts.TryDequeue(out _);
     }
 

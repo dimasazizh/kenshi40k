@@ -1,0 +1,13 @@
+material Kenshi40K/Stillpiercer
+{
+    technique
+    {
+        pass
+        {
+            texture_unit diffuseMap
+            {
+                texture kenshi40k-stillpiercer.dds
+            }
+        }
+    }
+}

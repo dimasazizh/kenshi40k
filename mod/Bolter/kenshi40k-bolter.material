@@ -1,0 +1,41 @@
+material Kenshi40K/Bolter/dark
+{
+    technique
+    {
+        pass
+        {
+            texture_unit diffuseMap
+            {
+                texture kenshi40k-bolter-dark.dds
+            }
+        }
+    }
+}
+
+material Kenshi40K/Bolter/gold
+{
+    technique
+    {
+        pass
+        {
+            texture_unit diffuseMap
+            {
+                texture kenshi40k-bolter-gold.dds
+            }
+        }
+    }
+}
+
+material Kenshi40K/Bolter/steel
+{
+    technique
+    {
+        pass
+        {
+            texture_unit diffuseMap
+            {
+                texture kenshi40k-bolter-steel.dds
+            }
+        }
+    }
+}

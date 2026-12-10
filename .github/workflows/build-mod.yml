@@ -48,9 +48,13 @@ jobs:
             'Kenshi40K.dll', 'Kenshi40K.mod', 'meitou.json',
             'Lasgun/lasgun-shot.wav',
             'Lasgun/kenshi40k-lasgun.mesh', 'Lasgun/kenshi40k-lasgun.material', 'Lasgun/kenshi40k-lasgun.dds',
-            'Lasgun/kenshi40k-power-cell.png', 'Lasgun/kenshi40k-overcharge-cell.png',
+            'Lasgun/kenshi40k-lasgun-icon.png', 'Lasgun/kenshi40k-power-cell.png', 'Lasgun/kenshi40k-overcharge-cell.png',
             'Lasgun/kenshi40k-lasgun-tracer.png',
-            'Lasgun/kenshi40k-lasgun-muzzle.pu', 'Lasgun/kenshi40k-lasgun-muzzle.png'
+            'Lasgun/kenshi40k-lasgun-muzzle.pu', 'Lasgun/kenshi40k-lasgun-muzzle.png',
+            'Bolter/kenshi40k-bolter.mesh', 'Bolter/kenshi40k-bolter.material', 'Bolter/kenshi40k-bolter-ammo.png',
+            'Bolter/kenshi40k-bolter-dark.dds', 'Bolter/kenshi40k-bolter-gold.dds', 'Bolter/kenshi40k-bolter-steel.dds',
+            'Stillpiercer/kenshi40k-stillpiercer.mesh', 'Stillpiercer/kenshi40k-stillpiercer.material',
+            'Stillpiercer/kenshi40k-stillpiercer.dds', 'Stillpiercer/kenshi40k-stillpiercer-ammo.png'
           )
           foreach ($file in $files) {
             $destination = Join-Path $stage $file

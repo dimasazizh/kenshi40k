@@ -51,6 +51,19 @@ def convert_mesh():
 
 
 def write_mesh(filename, material, vertices, indices):
+    write_mesh_parts(OUTPUT / filename, [(material, vertices, indices)])
+
+
+def write_mesh_parts(path, parts):
+    axes = list(zip(*(vertex[:3] for _, vertices, _ in parts for vertex in vertices)))
+    radius = max(dist(vertex[:3], (0, 0, 0)) for _, vertices, _ in parts for vertex in vertices)
+    bounds = chunk(0x9000, pack("<7f", *map(min, axes), *map(max, axes), radius))
+    submeshes = b"".join(write_submesh(*part) for part in parts)
+    mesh = pack("<H", 0x1000) + b"[MeshSerializer_v1.8]\n" + chunk(0x3000, b"\0" + submeshes + bounds)
+    path.write_bytes(mesh)
+
+
+def write_submesh(material, vertices, indices):
     declaration = b"".join(
         chunk(0x5110, pack("<5H", 0, element_type, semantic, offset, 0))
         for element_type, semantic, offset in ((2, 1, 0), (2, 4, 12), (1, 7, 24))
@@ -62,7 +75,7 @@ def write_mesh(filename, material, vertices, indices):
         + chunk(0x5100, declaration)
         + chunk(0x5200, pack("<HH", 0, 32) + chunk(0x5210, vertex_data)),
     )
-    submesh = chunk(
+    return chunk(
         0x4000,
         (material + "\n").encode("ascii")
         + pack("<?I?", False, len(indices), False)
@@ -70,17 +83,14 @@ def write_mesh(filename, material, vertices, indices):
         + geometry
         + chunk(0x4010, pack("<H", 4)),
     )
-    axes = list(zip(*(vertex[:3] for vertex in vertices)))
-    radius = max(dist(vertex[:3], (0, 0, 0)) for vertex in vertices)
-    bounds = chunk(0x9000, pack("<7f", *map(min, axes), *map(max, axes), radius))
-    mesh = pack("<H", 0x1000) + b"[MeshSerializer_v1.8]\n" + chunk(0x3000, b"\0" + submesh + bounds)
-    (OUTPUT / filename).write_bytes(mesh)
-
-
 def convert_texture():
+    write_texture(SOURCE / "textures" / "Lasgun_Base_Color.png", OUTPUT / "kenshi40k-lasgun.dds", 1024)
+
+
+def write_texture(source_path, output_path, size):
     # Pillow's RGB DDS payload is uncompressed BGR. Write a full mip chain.
-    with Image.open(SOURCE / "textures" / "Lasgun_Base_Color.png") as source:
-        image = source.convert("RGB").resize((1024, 1024), Image.Resampling.LANCZOS)
+    with Image.open(source_path) as source:
+        image = source.convert("RGB").resize((size, size), Image.Resampling.LANCZOS)
     levels = []
     while True:
         stream = BytesIO()
@@ -93,7 +103,7 @@ def convert_texture():
     pack_into("<I", header, 8, 0x2100F)  # DDSD_MIPMAPCOUNT plus required RGB flags
     pack_into("<I", header, 28, len(levels))
     pack_into("<I", header, 108, 0x401008)  # DDSCAPS_TEXTURE, COMPLEX and MIPMAP
-    (OUTPUT / "kenshi40k-lasgun.dds").write_bytes(header + b"".join(level[128:] for level in levels))
+    output_path.write_bytes(header + b"".join(level[128:] for level in levels))
 
 
 def draw_cell_icon(name, indicator):

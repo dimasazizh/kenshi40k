@@ -6,12 +6,14 @@ The Lasgun fires three shots per simulation second once aimed, with its own shot
 
 The standalone Lasgun uses the supplied OBJ, converted to an Ogre mesh with its base-color texture. It loads 100 shots per cell and prefers the standard Lasgun Power Cell. The draft Lasgun Overcharge Cell deals 25% more damage at 20% shorter range. Find all three items in the Meitou debug item catalog. Vendor stock and crafting recipes are pending.
 
+The Bolter fires a short, thick yellow tracer over each heavy slug. A Bolter Slug Drum loads 60 shots, fired individually at up to 1.65 shots per simulation second after aiming. The Stillpiercer is a long-range precision laser rifle with a cool-blue tracer. A Stillpiercer Focus Cell loads six shots, fired at up to 0.65 shots per simulation second. Its projectile is faster than the Bolter's and slower than the Lasgun's. Both rifles and their ammo are available in the debug item catalog.
+
 To build on GitHub, open **Actions → Build Kenshi40K → Run workflow**. Leave the version blank to use `mod/meitou.json`, or enter a three-part version for the package. Download `Kenshi40K-<version>.zip` from the run's **Artifacts** section and extract its `Kenshi40K` folder into Kenshi's `mods` folder.
 
 ### Local build
 
 1. With the .NET 11 SDK, run `dotnet build -c Release`. The project uses the MeitouClient 0.27.0 reference package.
-2. Create a folder named `Kenshi40K` inside Kenshi's `mods` folder. Copy `Kenshi40K.dll` and the contents of the repository's `mod` folder into it, preserving the `Lasgun` folder. The FCS data file lets the launcher recognize the code mod, which registers the items at startup.
+2. Create a folder named `Kenshi40K` inside Kenshi's `mods` folder. Copy `Kenshi40K.dll` and the contents of the repository's `mod` folder into it, preserving each weapon's asset folder. The FCS data file lets the launcher recognize the code mod, which registers the items at startup.
 3. Enable Kenshi40K in Meitou Launcher and launch MeitouClient 0.27.0.
 
 For a smoke test, equip a stock crossbow and its normal bolts, enable Ranged, and attack a target at medium range at normal game speed. Check the cadence with a clear line of fire and verify that running out of bolts stops fire. Compare the effective Crossbows skill with and without gear that penalizes it.
@@ -19,6 +21,7 @@ For a smoke test, equip a stock crossbow and its normal bolts, enable Ranged, an
 For the Lasgun, give a character the weapon and one Power Cell through the debug item catalog. At medium range, check the tracer glow and how the rifle sits in the hands while aiming and on the back when stowed. Verify that the weapon stops after 100 shots. Repeat with an Overcharge Cell by itself.
 
 To regenerate the packaged assets from `references/lasgun`, run `py tools/convert_lasgun.py` with Pillow installed. The converter contains the model scale and grip offset.
+To regenerate the Bolter and Stillpiercer meshes and textures, run `py tools/convert_rifles.py` with Pillow and a `tar` that can read RAR archives.
 
 ### Credits
 Lasgun - "Lasgun" (https://skfb.ly/6VCDq) by D3 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).

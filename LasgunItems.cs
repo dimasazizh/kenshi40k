@@ -28,7 +28,8 @@ internal static class LasgunItems
         lasgun.Strings["description"] = "An automatic laser rifle powered by interchangeable cells.";
         lasgun.Filenames["mesh"] = $"{AssetFolder}/kenshi40k-lasgun.mesh";
         lasgun.Filenames["live ammo"] = "";
-        lasgun.Bools["auto icon image"] = true;
+        lasgun.Bools["auto icon image"] = false;
+        lasgun.Filenames["icon"] = $"{AssetFolder}/kenshi40k-lasgun-icon.png";
         lasgun.References["material"] = [new(Material, 0, 0, 0)];
         lasgun.References["ammo"] = [new(StandardCell, 0, 0, 0)];
         lasgun.References["meitou ammo"] = [new(OverchargeCell, 0, 0, 0)];

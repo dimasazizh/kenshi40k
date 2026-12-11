@@ -16,6 +16,7 @@ internal static class BolterCarryAnimation
     private const string AnimationId = "13-Kenshi40K.mod";
     private const string FileId = "14-Kenshi40K.mod";
     private const string Skeleton = "Bolter/kenshi40k-bolter-carry-female.skeleton";
+    internal const string ClipName = "kenshi40k_bolter_lowready_female";
     private const double LoopSeconds = 74.0 / 30.0;
 
     public static void Register(ModDataContext data)
@@ -28,7 +29,7 @@ internal static class BolterCarryAnimation
         var animation = data.Add(AnimationId, FcsRecordType.Animation, "Kenshi40K Bolter Low Ready");
         animation.Ints["category"] = AnimationLibrary.RangedCategory;
         animation.Strings["layer"] = "upper";
-        animation.Strings["anim name"] = "kenshi40k_bolter_lowready_female";
+        animation.Strings["anim name"] = ClipName;
         animation.Bools["loop"] = true;
         animation.Bools["override L arm"] = true;
         animation.Bools["override R arm"] = true;
@@ -62,22 +63,19 @@ internal static class BolterCarryAnimation
         cold.CarriedBy.IsNone && cold.Carrying.IsNone && cold.Aboard is null && cold.WaterState != 3 &&
         cold.Medical is not ({ Incapacitated: true } or { Prone: true });
 
-    private static bool IsTravelTask(in CharacterHot hot) =>
-        (CharacterTask)hot.Task is CharacterTask.GoTo or CharacterTask.Follow;
-
-    private static bool TravelWithRifle(CharacterCold cold, in CharacterHot hot) =>
-        cold.IsPlayer && (cold.Orders & CharacterOrders.Ranged) != 0 && IsTravelTask(hot) &&
-        new Vector2(hot.Velocity.X, hot.Velocity.Z).LengthSquared() > 0.25f && CanUseCarry(cold);
-
-    internal static bool IsLowReadyTravel(World world, CharacterId id, CharacterCold cold, in CharacterHot hot)
+    private static bool IsLowReadyTravel(World world, CharacterId id, CharacterCold cold, in CharacterHot hot)
     {
-        if (TravelWithRifle(cold, hot)) return true;
-        if ((!RifleInHands(cold) && !cold.RangedCombatMode) ||
-            new Vector2(hot.Velocity.X, hot.Velocity.Z).LengthSquared() <= 0.25f || !CanUseCarry(cold))
+        if (!CanUseCarry(cold) ||
+            new Vector2(hot.Velocity.X, hot.Velocity.Z).LengthSquared() <= 0.25f)
             return false;
 
-        // Combat mode and the last ranged pose can outlive the target.
-        if (!cold.InCombat || world.SystemOf<CombatSystem>() is not { } combat) return true;
+        var task = (CharacterTask)hot.Task;
+        bool rangedTravelOrder = cold.IsPlayer && (cold.Orders & CharacterOrders.Ranged) != 0 &&
+            task is CharacterTask.GoTo or CharacterTask.Follow;
+        if (!rangedTravelOrder && !RifleInHands(cold) && !cold.RangedCombatMode) return false;
+        if (task != CharacterTask.Attack || world.SystemOf<CombatSystem>() is not { } combat)
+            return true;
+
         var state = combat.StateOf(id);
         var target = new CharacterId(state.TargetSlot, state.TargetGeneration);
         return !world.Characters.TryResolveNext(target, out int slot) ||
@@ -88,7 +86,7 @@ internal static class BolterCarryAnimation
     {
         // Travel carry is presentation only. It does not enter the combat controller or affect targeting.
         if (__instance.Characters.Cold(i) is not { } cold ||
-            !TravelWithRifle(cold, __instance.Characters.Previous[i])) return;
+            !IsLowReadyTravel(__instance, __instance.Characters.IdOf(i), cold, __instance.Characters.Previous[i])) return;
 
         s.WeaponDrawn = true;
         s.RangedDrawn = true;
@@ -100,29 +98,14 @@ internal static class BolterCarryAnimation
     private static void ChooseCarry(AnimationSystem __instance, World world, CharacterId id,
         CharacterCold cold, ref CombatView __result)
     {
-        if (__result.StumbleClip >= 0 || !CanUseCarry(cold)) return;
-
         ref readonly var hot = ref world.Characters.Next[id.Slot];
-        var velocity = hot.Velocity;
-        if (new Vector2(velocity.X, velocity.Z).LengthSquared() <= 0.25f) return;
-
-        bool drawn = RifleInHands(cold);
-        // Move and follow orders can take over while the previous combat pose is still active.
-        if (IsLowReadyTravel(world, id, cold, hot))
-        {
-            // Repose applies procedural aiming after the animation layers have been sampled.
-            LasgunMod.ClearRifleAim(id);
-        }
-        else
-        {
-            if (!drawn || cold.Fighter?.Crossbow?.Data.StringId != RifleItems.BolterId) return;
-            int stockAim = __instance.Library.IndexOf(AnimationLibrary.RangedAimRecord);
-            if (__result.Technique >= 0 && (__result.Technique != stockAim || __result.Progress >= 0.5f)) return;
-        }
+        if (!IsLowReadyTravel(world, id, cold, hot) || __result.StumbleClip >= 0) return;
 
         int clip = __instance.Library.IndexOfRecord(AnimationId);
-        if (clip < 0) return;
+        if (clip < 0 || (__instance.Rigs is { } rigs &&
+            !rigs.Plays(cold.Appearance!, __instance.Library.Definitions[clip].Name))) return;
 
+        LasgunMod.ClearRifleAim(id);
         double elapsed = world.Tick * (double)world.TickSeconds;
         __result = __result with { Technique = clip, Progress = (float)(elapsed % LoopSeconds / LoopSeconds) };
     }

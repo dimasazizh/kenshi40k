@@ -29,12 +29,6 @@ public sealed partial class LasgunMod
     {
         var table = world.Characters;
         ref var next = ref table.Next[i];
-        if (BolterCarryAnimation.IsLowReadyTravel(world, table.IdOf(i), cold, next))
-        {
-            ClearRifleAim(table.IdOf(i));
-            return;
-        }
-
         var target = table.Previous[t].Position;
         FaceOpponent(ref next, cold, target);
         if (StyleFor(cold.Fighter?.Crossbow?.Data.StringId) is not { } style) return;
@@ -78,24 +72,70 @@ public sealed partial class LasgunMod
         scratch.Pose(shape, layers, skin, overrides, pitch, unitMovement);
         if (!live.RangedDrawn || live.WeaponsHidden || overrides is not null || live.Anchor is not null) return;
 
+        float carryWeight = 0f;
+        foreach (var layer in layers)
+        {
+            if (layer.Def.Clip.Name == BolterCarryAnimation.ClipName)
+                carryWeight += layer.Weight;
+        }
+
         // CharacterFeed.DrawKey stores the world epoch in the top byte.
         long key = (live.Key & 0x00ff_ffff_ffff_ffffL) - 1;
         var id = new CharacterId((int)(key >> 32), unchecked((int)key));
-        if (!RifleAims.TryGetValue(id, out var aim) || !Matrix4x4.Invert(live.World, out var modelFromWorld)) return;
+        bool aiming = RifleAims.TryGetValue(id, out var aim) && carryWeight < 1f;
+        if (!aiming && carryWeight <= 0f) return;
 
         var rig = scratch.Rig;
         if (rig.Handle("Bip01 Spine2") is not { } chest || rig.Handle("Bip01 Prop2") is not { } rifle) return;
         var pivot = scratch.DerivedPosition[chest];
-        var muzzle = scratch.TagTransform(rifle, Matrix4x4.CreateTranslation(aim.Muzzle)).Translation;
         var bore = Vector3.Transform(Vector3.UnitY, scratch.DerivedRotation[rifle]);
-        var target = Vector3.Transform(aim.Point, modelFromWorld);
         var turn = Quaternion.Identity;
 
+        if (carryWeight > 0f)
+        {
+            // Keep the reference arm motion, but lower the entire grip when the sampled barrel
+            // rises above the carry angle. Rotating both hands and the weapon keeps them aligned.
+            var level = new Vector3(bore.X, 0f, bore.Z);
+            float levelLength = level.Length();
+            float pitchFromLevel = MathF.Atan2(bore.Y, levelLength);
+            const float maximumCarryPitch = -28f * (MathF.PI / 180f);
+            if (levelLength > 0.01f && pitchFromLevel > maximumCarryPitch)
+            {
+                var axis = Vector3.Cross(Vector3.UnitY, level / levelLength);
+                turn = Quaternion.CreateFromAxisAngle(axis, (pitchFromLevel - maximumCarryPitch) * Math.Min(carryWeight, 1f));
+            }
+        }
+
+        if (aiming && Matrix4x4.Invert(live.World, out var modelFromWorld))
+        {
+            var muzzle = scratch.TagTransform(rifle, Matrix4x4.CreateTranslation(aim.Muzzle)).Translation;
+            var target = Vector3.Transform(aim.Point, modelFromWorld);
+            var correction = AimCorrection(bore, muzzle, pivot, target);
+            turn = Quaternion.Slerp(Quaternion.Identity, correction, 1f - carryWeight) * turn;
+        }
+
+        if (turn == Quaternion.Identity) return;
+
+        // Rotate the chest, both arms and the rifle together to preserve the two-handed grip.
+        for (int bone = 0; bone < rig.BoneCount; bone++)
+        {
+            int parent = bone;
+            while (parent >= 0 && parent != chest && parent != rifle) parent = rig.Parent[parent];
+            if (parent < 0) continue;
+            scratch.DerivedPosition[bone] = pivot + Vector3.Transform(scratch.DerivedPosition[bone] - pivot, turn);
+            scratch.DerivedRotation[bone] = turn * scratch.DerivedRotation[bone];
+            skin[bone] = scratch.Offset(bone);
+        }
+    }
+
+    private static Quaternion AimCorrection(Vector3 bore, Vector3 muzzle, Vector3 pivot, Vector3 target)
+    {
+        var turn = Quaternion.Identity;
         // Turning the chest moves the muzzle too. Refine the alignment from that new position.
         for (int iteration = 0; iteration < 3; iteration++)
         {
             var line = target - (pivot + Vector3.Transform(muzzle - pivot, turn));
-            if (line.LengthSquared() < 1e-4f) return;
+            if (line.LengthSquared() < 1e-4f) return Quaternion.Identity;
             var forward = Vector3.Transform(bore, turn);
             var direction = Vector3.Normalize(line);
             float dot = Vector3.Dot(forward, direction);
@@ -111,15 +151,6 @@ public sealed partial class LasgunMod
             }
         }
 
-        // Rotate the chest, both arms and the rifle together to preserve the two-handed grip.
-        for (int bone = 0; bone < rig.BoneCount; bone++)
-        {
-            int parent = bone;
-            while (parent >= 0 && parent != chest && parent != rifle) parent = rig.Parent[parent];
-            if (parent < 0) continue;
-            scratch.DerivedPosition[bone] = pivot + Vector3.Transform(scratch.DerivedPosition[bone] - pivot, turn);
-            scratch.DerivedRotation[bone] = turn * scratch.DerivedRotation[bone];
-            skin[bone] = scratch.Offset(bone);
-        }
+        return turn;
     }
 }

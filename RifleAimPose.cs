@@ -75,7 +75,7 @@ public sealed partial class LasgunMod
         float carryWeight = 0f;
         foreach (var layer in layers)
         {
-            if (BolterCarryAnimation.IsCarryClip(layer.Def.Clip.Name))
+            if (layer.Def.Clip.Name == BolterCarryAnimation.ClipName)
                 carryWeight += layer.Weight;
         }
 

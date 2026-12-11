@@ -2,7 +2,7 @@
 
 **Tactical Aiming and Marksmanship Adjustments**
 
-A framework for Kenshi's reworked ranged combat system featuring new ballistics, behavior, and weapon and ammo templates. Modder's are welcome to use and/or modify codes. No weapons are placed in-game. You need to spawn them from debug menu.
+A framework for Kenshi's reworked ranged combat system featuring new ballistics, combat behavior, and weapon and ammo templates. Modder's are welcome to use and/or modify codes. No weapons are placed in-game. You need to spawn them from debug menu.
 
 ## Requirements
 
@@ -10,15 +10,19 @@ A framework for Kenshi's reworked ranged combat system featuring new ballistics,
 
 ## Moving in combat
 
-Right-click the ground once to reposition selected fighters while they face and attack their current targets. Double right-click the same spot to disengage and move normally. Shift-right-click still queues a move.
+Right-click the ground once to reposition selected fighters while they face and attack their current targets. Double right-click the same spot to disengage and move normally. Shift-right-click still queues a move. A third option for "RANGED" mode is introduced. It sets the character to always use ranged weapon even if engaged in melee.
 
-## Build and install
+## Weapon Templates
 
 The standalone Lasgun uses the supplied OBJ, converted to an Ogre mesh with its base-color texture. It loads 100 shots per cell and prefers the standard Lasgun Power Cell. The draft Lasgun Overcharge Cell deals 25% more damage at 20% shorter range. Find all three items in the Meitou debug item catalog. Vendor stock and crafting recipes are pending.
 
 **Lasgun V2** is a separate item in the debug catalog with the same stats, ammunition, and firing behavior as the Lasgun. It uses the supplied alternate FBX model and its own inventory icon.
 
 The Bolter fires heavy slugs with a short yellow tracer. A Bolter Slug Drum loads 60 shots, fired individually at up to 1.65 shots per simulation second after aiming. The Stillpiercer is a long-range precision laser rifle with a longer red tracer. A Stillpiercer Focus Cell loads six shots, fired at up to 0.65 shots per simulation second. Its projectile is faster than the Bolter's and slower than the Lasgun's. All three rifles use the same tracer rendering method. Both rifles and their ammo are available in the debug item catalog.
+
+The Melta Gun fires seven heat pulses per trigger pull, with one straight ahead and six spread around it. It produces a short orange flame cone instead of a tracer. A Melta Fuel Canister provides eight bursts. Give a character both items from the debug catalog to test spread, fuel use, and close-range damage. Run `py tools/convert_meltagun.py` with Pillow to regenerate its mesh and base-color texture.
+
+## Build and install
 
 To build on GitHub, open **Actions → Build Kenshi40K → Run workflow**. Leave the version blank to use `mod/meitou.json`, or enter a three-part version for the package. Download `Kenshi40K-<version>.zip` from the run's **Artifacts** section and extract its `Kenshi40K` folder into Kenshi's `mods` folder.
 
@@ -39,10 +43,6 @@ To regenerate the Bolter and Stillpiercer meshes and textures, run `py tools/con
 ### How to Build Auto
 Run in powershell from root folder:  
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Deploy
-
-## Melta Gun
-
-The Melta Gun fires seven heat pulses per trigger pull, with one straight ahead and six spread around it. It produces a short orange flame cone instead of a tracer. A Melta Fuel Canister provides eight bursts. Give a character both items from the debug catalog to test spread, fuel use, and close-range damage. Run `py tools/convert_meltagun.py` with Pillow to regenerate its mesh and base-color texture.
 
 ## Credits
 Lasgun - "Lasgun" (https://skfb.ly/6VCDq) by D3 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  

@@ -32,6 +32,8 @@ internal static class BolterCarryAnimation
     {
         public int Octant;
         public long LastMove = -1;
+        public long StopStart = -1;
+        public long IdleStart;
         public double RunPhase;
     }
 
@@ -178,11 +180,14 @@ internal static class BolterCarryAnimation
         in CharacterHot hot, ref CombatView view)
     {
         var state = TravelStates.GetValue(cold, _ => new TravelState());
-        var velocity = new Vector2(hot.Velocity.X, hot.Velocity.Z);
+        // Use the step that pathing and collision actually allowed this tick.
+        var step = hot.Position - world.Characters.Previous[id.Slot].Position;
+        var velocity = new Vector2(step.X, step.Z) / (float)world.TickSeconds;
         string clip = IdleClip;
-        double elapsed = world.Tick * (double)world.TickSeconds;
+        double elapsed = (world.Tick - state.IdleStart) * (double)world.TickSeconds;
         float? progress = null;
-        if (velocity.LengthSquared() > 0.25f && (CharacterTask)hot.Task != CharacterTask.Idle)
+        bool running = state.LastMove >= 0 && state.StopStart < 0;
+        if (velocity.LengthSquared() > (running ? 0.16f : 0.36f) && (CharacterTask)hot.Task != CharacterTask.Idle)
         {
             float heading = MathF.Atan2(velocity.X, velocity.Y) - hot.Yaw;
             const float sector = MathF.PI / 4f;
@@ -196,25 +201,31 @@ internal static class BolterCarryAnimation
             clip = $"k40k_run_loop_{Directions[state.Octant]}";
             if (fixedRifleTimes.TryGetValue(clip, out float loopTime))
             {
-                state.RunPhase = state.LastMove >= 0 && ticks <= 1
+                state.RunPhase = running && ticks >= 0
                     ? (state.RunPhase + ticks * world.TickSeconds / loopTime) % 1.0
                     : 0.0;
                 progress = (float)state.RunPhase;
             }
             state.LastMove = world.Tick;
+            state.StopStart = -1;
         }
         else if (state.LastMove >= 0)
         {
-            elapsed = (world.Tick - state.LastMove) * (double)world.TickSeconds;
+            if (state.StopStart < 0) state.StopStart = world.Tick;
+            elapsed = (world.Tick - state.StopStart) * (double)world.TickSeconds;
             string stop = $"k40k_run_stop_{Directions[state.Octant]}_{(state.RunPhase >= 0.5 ? "rfoot" : "lfoot")}";
-            if (fixedRifleTimes.TryGetValue(stop, out float stopTime) && elapsed < stopTime)
+            const double settleSeconds = 0.45;
+            if (fixedRifleTimes.TryGetValue(stop, out float stopTime) && elapsed < Math.Min(stopTime, settleSeconds))
             {
                 clip = stop;
-                progress = (float)(elapsed / stopTime);
+                progress = (float)(elapsed / Math.Min(stopTime, settleSeconds));
             }
             else
             {
                 state.LastMove = -1;
+                state.StopStart = -1;
+                state.IdleStart = world.Tick;
+                elapsed = 0;
             }
         }
 

@@ -2,11 +2,15 @@
 
 **Tactical Aiming and Marksmanship Adjustments**
 
-The Lasgun fires three shots per simulation second once aimed, with its own shot sound and a bright red tracer. Its invisible projectile travels at twice its original speed. Ammunition, targeting and line-of-fire checks still apply. While the Lasgun is equipped, effective Crossbows skill has a floor at the character's trained value. Stock crossbows use their normal cadence, reloads, skill penalties, bolt models, and sounds.
+A framework for Kenshi's reworked ranged combat system featuring new ballistics, behavior, and weapon and ammo templates. Modder's are welcome to use and/or modify codes.
+
+## Requirements
+
+[MeitouClient](https://github.com/VlcekM/MeitouClient/releases)
 
 ## Moving in combat
 
-Right-click the ground once to reposition selected fighters while they face and attack their current targets. Forward and sideways movement use 70% of their selected speed, and backpedaling uses 60%. Fighters hold the new position and keep attacking when the target is in range. Double right-click the same spot to disengage and move normally. Shift-right-click still queues a move.
+Right-click the ground once to reposition selected fighters while they face and attack their current targets. Double right-click the same spot to disengage and move normally. Shift-right-click still queues a move.
 
 ## Build and install
 

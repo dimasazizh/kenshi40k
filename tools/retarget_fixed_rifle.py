@@ -136,6 +136,13 @@ def main():
         name = 'k40k_' + path.stem.removeprefix('M_Neutral_').removesuffix('_Rifle').lower()
         tracks = {key: bytearray() for key in mapping}
         tracks['Bip01 Prop2'] = bytearray()
+        leg_only = name == 'k40k_walk_loop_f' or name in {
+            f'k40k_run_loop_{direction}' for direction in ('fl', 'fr', 'll', 'rr', 'bl', 'br')
+        }
+        if leg_only:
+            # The aiming layer supplies the pelvis, torso, arms and weapon attachment.
+            tracks = {key: track for key, track in tracks.items()
+                      if key.split()[-1] in ('Thigh', 'Calf', 'Foot', 'Toe0')}
         for sample in range(count + 1):
             frame = min(end, start + sample)
             scene.frame_set(int(frame), subframe=frame % 1)
@@ -160,7 +167,7 @@ def main():
                 position = ogre_local[key] @ (axes[key] @ Vector(position))
                 track.extend(chunk(0x4110, struct.pack('<8f', sample / FPS, rotation.x,
                                                         rotation.y, rotation.z, rotation.w, *position)))
-        if name in TRAVEL:
+        if name in TRAVEL and not leg_only:
             fit_travel_tracks(tracks, *rig)
         payload = bytearray(name.encode() + b'\n' + struct.pack('<f', duration))
         for key, track in tracks.items():

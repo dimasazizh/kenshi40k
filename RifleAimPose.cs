@@ -73,15 +73,10 @@ public sealed partial class LasgunMod
         if (!live.RangedDrawn || live.WeaponsHidden || overrides is not null || live.Anchor is not null) return;
 
         float carryWeight = 0f;
-        float fittedWeight = 0f;
         foreach (var layer in layers)
         {
             if (BolterCarryAnimation.IsCarryClip(layer.Def.Clip.Name))
-            {
                 carryWeight += layer.Weight;
-                if (layer.Def.Clip.Name != BolterCarryAnimation.ClipName)
-                    fittedWeight += layer.Weight;
-            }
         }
 
         // CharacterFeed.DrawKey stores the world epoch in the top byte.
@@ -96,8 +91,7 @@ public sealed partial class LasgunMod
         var bore = Vector3.Transform(Vector3.UnitY, scratch.DerivedRotation[rifle]);
         var turn = Quaternion.Identity;
 
-        float legacyCarryWeight = carryWeight - fittedWeight;
-        if (legacyCarryWeight > 0f)
+        if (carryWeight > 0f)
         {
             // Keep the reference arm motion, but lower the entire grip when the sampled barrel
             // rises above the carry angle. Rotating both hands and the weapon keeps them aligned.
@@ -108,7 +102,7 @@ public sealed partial class LasgunMod
             if (levelLength > 0.01f && pitchFromLevel > maximumCarryPitch)
             {
                 var axis = Vector3.Cross(Vector3.UnitY, level / levelLength);
-                turn = Quaternion.CreateFromAxisAngle(axis, (pitchFromLevel - maximumCarryPitch) * Math.Min(legacyCarryWeight, 1f));
+                turn = Quaternion.CreateFromAxisAngle(axis, (pitchFromLevel - maximumCarryPitch) * Math.Min(carryWeight, 1f));
             }
         }
 
@@ -117,7 +111,11 @@ public sealed partial class LasgunMod
             var muzzle = scratch.TagTransform(rifle, Matrix4x4.CreateTranslation(aim.Muzzle)).Translation;
             var target = Vector3.Transform(aim.Point, modelFromWorld);
             var correction = AimCorrection(bore, muzzle, pivot, target);
-            turn = Quaternion.Slerp(Quaternion.Identity, correction, 1f - carryWeight) * turn;
+            // Whole-body facing handles large turns. Only apply a small residual to the torso.
+            float angle = 2f * MathF.Acos(Math.Clamp(MathF.Abs(correction.W), 0f, 1f));
+            const float maxLean = 20f * MathF.PI / 180f;
+            float blend = (1f - carryWeight) * Math.Min(1f, maxLean / Math.Max(angle, 0.001f));
+            turn = Quaternion.Slerp(Quaternion.Identity, correction, blend) * turn;
         }
 
         if (turn == Quaternion.Identity) return;

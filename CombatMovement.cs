@@ -70,21 +70,30 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
 
     private static void UseRifleTravelGait(AnimationSystem __instance, CharacterCold cold, in AnimationStance stance,
         int technique, float speed, List<(int Index, float Weight)> lower, List<(int Index, float Weight)> upper,
-        ref int legs, float legsShare)
+        ref int legs, ref float legsShare)
     {
         BolterCarryAnimation.ClearDefaultArmSwing(__instance.Library, technique, lower, upper);
-        if (!stance.Combat || legsShare <= 0 || MathF.Abs(speed) < AnimationSystem.MovingSpeed ||
-            !cold.RangedCombatMode || cold.Fighter?.Crossbow is null) return;
+        if (!stance.Combat || !cold.RangedCombatMode || cold.Fighter?.Crossbow is null) return;
 
-        if (BolterCarryAnimation.IsAdvancing(cold) &&
-            __instance.Library.IndexOf(BolterCarryAnimation.AimWalk) is var walk && walk >= 0 &&
-            (__instance.Rigs is null || __instance.Rigs.Plays(cold.Appearance!, BolterCarryAnimation.AimWalk)))
+        if (BolterCarryAnimation.CombatClip(cold) is { } clip &&
+            __instance.Library.IndexOf(clip) is var gait && gait >= 0 &&
+            (__instance.Rigs is null || __instance.Rigs.Plays(cold.Appearance!, clip)))
         {
+            if (clip != BolterCarryAnimation.AimWalk)
+            {
+                // SideStep appends its strafe clip after the base leg layers.
+                if (legsShare < 1f && legs < lower.Count && lower[legs].Index == __instance.Library.Strafe(in stance))
+                    lower.RemoveAt(legs);
+                legsShare = 1f;
+            }
+            if (legsShare <= 0f) return;
             lower.RemoveRange(0, legs);
-            lower.Insert(0, (walk, legsShare));
+            lower.Insert(0, (gait, legsShare));
             legs = 1;
             return;
         }
+
+        if (legsShare <= 0f || MathF.Abs(speed) < AnimationSystem.MovingSpeed) return;
 
         // Use the travel gait during rifle movement. Keep the existing strafe and upper-body layers.
         upper.Clear(); // PickGait already copied any upper clips to the combined list.
@@ -240,7 +249,8 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
             }
 
             cold.FaceSlot = move.Target.Slot;
-            cold.CombatRunning = false;
+            if (cold.Fighter?.Crossbow?.Data.StringId != RifleItems.BolterId)
+                cold.CombatRunning = false;
             if (cold.Steer is { } steer) steer.Active = false;
             var facing = table.Previous[move.Target.Slot].Position - next.Position;
             if (facing.X * facing.X + facing.Z * facing.Z > 1e-4f)

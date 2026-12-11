@@ -65,6 +65,11 @@ internal static class BolterCarryAnimation
         cold.IsPlayer && (cold.Orders & CharacterOrders.Ranged) != 0 && IsTravelTask(hot) &&
         new Vector2(hot.Velocity.X, hot.Velocity.Z).LengthSquared() > 0.25f && CanUseCarry(cold);
 
+    internal static bool IsLowReadyTravel(CharacterCold cold, in CharacterHot hot) =>
+        TravelWithRifle(cold, hot) ||
+        (RifleInHands(cold) && (!cold.InCombat || IsTravelTask(hot)) &&
+            new Vector2(hot.Velocity.X, hot.Velocity.Z).LengthSquared() > 0.25f && CanUseCarry(cold));
+
     private static void ShowTravelRifle(World __instance, CharacterSnapshot s, int i)
     {
         // Travel carry is presentation only. It does not enter the combat controller or affect targeting.
@@ -89,8 +94,12 @@ internal static class BolterCarryAnimation
 
         bool drawn = RifleInHands(cold);
         // Move and follow orders can take over while the previous combat pose is still active.
-        bool travel = TravelWithRifle(cold, hot) || (drawn && (!cold.InCombat || IsTravelTask(hot)));
-        if (!travel)
+        if (IsLowReadyTravel(cold, hot))
+        {
+            // Repose applies procedural aiming after the animation layers have been sampled.
+            LasgunMod.ClearRifleAim(id);
+        }
+        else
         {
             if (!drawn || cold.Fighter?.Crossbow?.Data.StringId != RifleItems.BolterId) return;
             int stockAim = __instance.Library.IndexOf(AnimationLibrary.RangedAimRecord);

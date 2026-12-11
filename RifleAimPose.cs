@@ -29,6 +29,12 @@ public sealed partial class LasgunMod
     {
         var table = world.Characters;
         ref var next = ref table.Next[i];
+        if (BolterCarryAnimation.IsLowReadyTravel(cold, next))
+        {
+            ClearRifleAim(table.IdOf(i));
+            return;
+        }
+
         var target = table.Previous[t].Position;
         FaceOpponent(ref next, cold, target);
         if (StyleFor(cold.Fighter?.Crossbow?.Data.StringId) is not { } style) return;
@@ -41,8 +47,10 @@ public sealed partial class LasgunMod
     private static void ClearInactiveAim(World world, int i, ref CombatSlot s, bool fighting)
     {
         if (!s.Ranged || !fighting || s.RangedState == (byte)RangedStates.Closing)
-            RifleAims.TryRemove(world.Characters.IdOf(i), out _);
+            ClearRifleAim(world.Characters.IdOf(i));
     }
+
+    internal static void ClearRifleAim(CharacterId id) => RifleAims.TryRemove(id, out _);
 
     private static IEnumerable<CodeInstruction> ApplyRifleAimDuringRepose(IEnumerable<CodeInstruction> source)
     {

@@ -3,6 +3,7 @@
 import csv
 import math
 import struct
+import sys
 from pathlib import Path
 
 import bpy
@@ -12,6 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'references/Animation GaspFix/_FixedRifle'
 OUTPUT = ROOT / 'mod/Bolter'
 FPS = 30
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bolter_travel_pose import fit_travel_tracks
+
+TRAVEL = {'k40k_stand_idle_loop'} | {
+    'k40k_run_' + suffix for d in ('f', 'fr', 'rr', 'br', 'b', 'bl', 'll', 'fl')
+    for suffix in (f'loop_{d}', f'stop_{d}_lfoot', f'stop_{d}_rfoot')
+}
 
 
 def chunk(tag, payload):
@@ -24,6 +32,7 @@ def skeleton_parts(path):
     prefix = bytearray(data[:start])
     handles = {}
     rotations = {}
+    positions = {}
     parents = {}
     while start < len(data):
         tag, length = struct.unpack_from('<HI', data, start)
@@ -32,6 +41,7 @@ def skeleton_parts(path):
             length += end - (start + 6) + 1
             handle = struct.unpack_from('<H', data, end + 1)[0]
             handles[data[start + 6:end].decode()] = handle
+            positions[handle] = Vector(struct.unpack_from('<3f', data, end + 3))
             x, y, z, w = struct.unpack_from('<4f', data, end + 15)
             rotations[handle] = Quaternion((w, x, y, z))
         if tag == 0x3000:
@@ -47,7 +57,12 @@ def skeleton_parts(path):
             return world_rotation(parents[handle]) @ rotations[handle]
         return rotations[handle]
 
-    return prefix, handles, {name: world_rotation(h) for name, h in handles.items()}, rotations
+    names = {h: name for name, h in handles.items()}
+    rig = ({names[h]: names[p] for h, p in parents.items()},
+           {names[h]: p for h, p in positions.items()},
+           {names[h]: q for h, q in rotations.items()},
+           {name: world_rotation(h) for name, h in handles.items()})
+    return prefix, handles, rig
 
 
 def local_rotation(bone):
@@ -87,7 +102,8 @@ def main():
         if obj != target:
             bpy.data.objects.remove(obj, do_unlink=True)
     target.animation_data_clear()
-    prefix, handles, ogre_world, ogre_local = skeleton_parts(OUTPUT / 'kenshi40k-bolter-carry-female.skeleton')
+    prefix, handles, rig = skeleton_parts(OUTPUT / 'kenshi40k-bolter-carry-female.skeleton')
+    _, _, ogre_local, ogre_world = rig
     # Blender imports the Y-up skeleton into Z-up and may realign each edit bone.
     to_ogre = Quaternion((1, 0, 0), -math.pi / 2)
     axes = {name: orient.inverted() @ to_ogre @ target.data.bones[name].matrix_local.to_quaternion()
@@ -141,9 +157,11 @@ def main():
                         rotation = target_fit[key].to_quaternion() @ rotation
                 rotation.normalize()
                 rotation = axes[key] @ rotation @ axes[key].inverted()
-                position = ogre_local[handles[key]] @ (axes[key] @ Vector(position))
+                position = ogre_local[key] @ (axes[key] @ Vector(position))
                 track.extend(chunk(0x4110, struct.pack('<8f', sample / FPS, rotation.x,
                                                         rotation.y, rotation.z, rotation.w, *position)))
+        if name in TRAVEL:
+            fit_travel_tracks(tracks, *rig)
         payload = bytearray(name.encode() + b'\n' + struct.pack('<f', duration))
         for key, track in tracks.items():
             payload.extend(chunk(0x4100, struct.pack('<H', handles[key]) + track))
@@ -161,4 +179,5 @@ def main():
     print(f'Retargeted {len(index)} clips')
 
 
-main()
+if __name__ == '__main__':
+    main()

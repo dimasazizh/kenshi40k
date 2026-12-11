@@ -73,10 +73,15 @@ public sealed partial class LasgunMod
         if (!live.RangedDrawn || live.WeaponsHidden || overrides is not null || live.Anchor is not null) return;
 
         float carryWeight = 0f;
+        float fittedWeight = 0f;
         foreach (var layer in layers)
         {
             if (BolterCarryAnimation.IsCarryClip(layer.Def.Clip.Name))
+            {
                 carryWeight += layer.Weight;
+                if (layer.Def.Clip.Name != BolterCarryAnimation.ClipName)
+                    fittedWeight += layer.Weight;
+            }
         }
 
         // CharacterFeed.DrawKey stores the world epoch in the top byte.
@@ -91,7 +96,8 @@ public sealed partial class LasgunMod
         var bore = Vector3.Transform(Vector3.UnitY, scratch.DerivedRotation[rifle]);
         var turn = Quaternion.Identity;
 
-        if (carryWeight > 0f)
+        float legacyCarryWeight = carryWeight - fittedWeight;
+        if (legacyCarryWeight > 0f)
         {
             // Keep the reference arm motion, but lower the entire grip when the sampled barrel
             // rises above the carry angle. Rotating both hands and the weapon keeps them aligned.
@@ -102,7 +108,7 @@ public sealed partial class LasgunMod
             if (levelLength > 0.01f && pitchFromLevel > maximumCarryPitch)
             {
                 var axis = Vector3.Cross(Vector3.UnitY, level / levelLength);
-                turn = Quaternion.CreateFromAxisAngle(axis, (pitchFromLevel - maximumCarryPitch) * Math.Min(carryWeight, 1f));
+                turn = Quaternion.CreateFromAxisAngle(axis, (pitchFromLevel - maximumCarryPitch) * Math.Min(legacyCarryWeight, 1f));
             }
         }
 

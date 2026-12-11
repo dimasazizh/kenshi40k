@@ -6,6 +6,7 @@ import struct
 from pathlib import Path
 
 import bpy
+from mathutils import Quaternion, Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'references/Animation GaspFix/_FixedRifle'
@@ -22,18 +23,31 @@ def skeleton_parts(path):
     start = data.index(b'\n') + 1
     prefix = bytearray(data[:start])
     handles = {}
+    rotations = {}
+    parents = {}
     while start < len(data):
         tag, length = struct.unpack_from('<HI', data, start)
         if tag == 0x2000:
             end = data.index(b'\n', start + 6)
             length += end - (start + 6) + 1
-            handles[data[start + 6:end].decode()] = struct.unpack_from('<H', data, end + 1)[0]
+            handle = struct.unpack_from('<H', data, end + 1)[0]
+            handles[data[start + 6:end].decode()] = handle
+            x, y, z, w = struct.unpack_from('<4f', data, end + 15)
+            rotations[handle] = Quaternion((w, x, y, z))
+        if tag == 0x3000:
+            child, parent = struct.unpack_from('<HH', data, start + 6)
+            parents[child] = parent
         if length < 6 or start + length > len(data):
             raise ValueError(f'Invalid skeleton chunk at {start}')
         if tag in (0x1010, 0x2000, 0x3000):
             prefix.extend(data[start:start + length])
         start += length
-    return prefix, handles
+    def world_rotation(handle):
+        if handle in parents:
+            return world_rotation(parents[handle]) @ rotations[handle]
+        return rotations[handle]
+
+    return prefix, handles, {name: world_rotation(h) for name, h in handles.items()}, rotations
 
 
 def local_rotation(bone):
@@ -73,7 +87,11 @@ def main():
         if obj != target:
             bpy.data.objects.remove(obj, do_unlink=True)
     target.animation_data_clear()
-    prefix, handles = skeleton_parts(OUTPUT / 'kenshi40k-bolter-carry-female.skeleton')
+    prefix, handles, ogre_world, ogre_local = skeleton_parts(OUTPUT / 'kenshi40k-bolter-carry-female.skeleton')
+    # Blender imports the Y-up skeleton into Z-up and may realign each edit bone.
+    to_ogre = Quaternion((1, 0, 0), -math.pi / 2)
+    axes = {name: orient.inverted() @ to_ogre @ target.data.bones[name].matrix_local.to_quaternion()
+            for name, orient in ogre_world.items()}
     mapping = {
         'Pelvis': 'pelvis', 'Spine': 'spine_01', 'Spine1': 'spine_03',
         'Spine2': 'spine_05', 'Neck': 'neck_01', 'Head': 'head',
@@ -122,6 +140,8 @@ def main():
                     if upper:
                         rotation = target_fit[key].to_quaternion() @ rotation
                 rotation.normalize()
+                rotation = axes[key] @ rotation @ axes[key].inverted()
+                position = ogre_local[handles[key]] @ (axes[key] @ Vector(position))
                 track.extend(chunk(0x4110, struct.pack('<8f', sample / FPS, rotation.x,
                                                         rotation.y, rotation.z, rotation.w, *position)))
         payload = bytearray(name.encode() + b'\n' + struct.pack('<f', duration))

@@ -75,9 +75,10 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
     }
 
     private static void UseRifleTravelGait(AnimationSystem __instance, CharacterCold cold, in AnimationStance stance,
-        float speed, List<(int Index, float Weight)> lower, List<(int Index, float Weight)> upper,
+        int technique, float speed, List<(int Index, float Weight)> lower, List<(int Index, float Weight)> upper,
         ref int legs, float legsShare)
     {
+        BolterCarryAnimation.ClearDefaultArmSwing(__instance.Library, technique, lower, upper);
         if (!stance.Combat || legsShare <= 0 || MathF.Abs(speed) < AnimationSystem.MovingSpeed ||
             !cold.RangedCombatMode || cold.Fighter?.Crossbow is null) return;
 

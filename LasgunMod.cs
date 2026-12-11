@@ -107,6 +107,7 @@ public sealed partial class LasgunMod : IMod, IModDataPhase
     public void EditData(ModDataContext data)
     {
         CombatMovement.ConfigureShotAnimations(data);
+        BolterCarryAnimation.Register(data);
         LasgunItems.Register(data);
         RifleItems.Register(data);
     }
@@ -136,6 +137,7 @@ public sealed partial class LasgunMod : IMod, IModDataPhase
         InstallRangedCombat(context);
         ForcedRangedMode.Install(context);
         CombatMovement.Install(context);
+        BolterCarryAnimation.Install(context);
         InstallShotVisuals(context);
     }
 

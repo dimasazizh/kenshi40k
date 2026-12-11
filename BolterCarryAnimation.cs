@@ -58,9 +58,11 @@ internal static class BolterCarryAnimation
         cold.CarriedBy.IsNone && cold.Carrying.IsNone && cold.Aboard is null && cold.WaterState != 3 &&
         cold.Medical is not ({ Incapacitated: true } or { Prone: true });
 
+    private static bool IsTravelTask(in CharacterHot hot) =>
+        (CharacterTask)hot.Task is CharacterTask.GoTo or CharacterTask.Follow;
+
     private static bool TravelWithRifle(CharacterCold cold, in CharacterHot hot) =>
-        !cold.InCombat && cold.IsPlayer && (cold.Orders & CharacterOrders.Ranged) != 0 &&
-        ((CharacterTask)hot.Task is CharacterTask.GoTo or CharacterTask.Follow) &&
+        cold.IsPlayer && (cold.Orders & CharacterOrders.Ranged) != 0 && IsTravelTask(hot) &&
         new Vector2(hot.Velocity.X, hot.Velocity.Z).LengthSquared() > 0.25f && CanUseCarry(cold);
 
     private static void ShowTravelRifle(World __instance, CharacterSnapshot s, int i)
@@ -82,14 +84,18 @@ internal static class BolterCarryAnimation
         if (__result.StumbleClip >= 0 || !CanUseCarry(cold)) return;
 
         ref readonly var hot = ref world.Characters.Next[id.Slot];
-        if (!RifleInHands(cold) && !TravelWithRifle(cold, hot)) return;
-        if (cold.InCombat && cold.Fighter?.Crossbow?.Data.StringId != RifleItems.BolterId) return;
-
         var velocity = hot.Velocity;
         if (new Vector2(velocity.X, velocity.Z).LengthSquared() <= 0.25f) return;
 
-        int stockAim = __instance.Library.IndexOf(AnimationLibrary.RangedAimRecord);
-        if (__result.Technique >= 0 && (__result.Technique != stockAim || __result.Progress >= 0.5f)) return;
+        bool drawn = RifleInHands(cold);
+        // Move and follow orders can take over while the previous combat pose is still active.
+        bool travel = TravelWithRifle(cold, hot) || (drawn && (!cold.InCombat || IsTravelTask(hot)));
+        if (!travel)
+        {
+            if (!drawn || cold.Fighter?.Crossbow?.Data.StringId != RifleItems.BolterId) return;
+            int stockAim = __instance.Library.IndexOf(AnimationLibrary.RangedAimRecord);
+            if (__result.Technique >= 0 && (__result.Technique != stockAim || __result.Progress >= 0.5f)) return;
+        }
 
         int clip = __instance.Library.IndexOfRecord(AnimationId);
         if (clip < 0) return;

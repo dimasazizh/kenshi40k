@@ -43,3 +43,4 @@ Melta - "Meltagun" (https://skfb.ly/prFKX) by rudolfs is licensed under Creative
 Bolter - "Warhammer-40k-bolt-rifle" (https://skfb.ly/pqE6I) by Kaiser-E is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
 Flamer - "heavy flammer warhammer 40k" (https://skfb.ly/pIpoW) by leoxx300 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
 Plasma gun - "Warhammer 40.000 - Plasma Gun" (https://skfb.ly/p8Os6) by Iñaki "nani" Zabalgoitia is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+Weapon Animations - https://www.fab.com/listings/509f8c0a-3eb8-46cb-bda9-3cf1a48d6aa0?lang=en

@@ -2,7 +2,7 @@
 
 **Tactical Aiming and Marksmanship Adjustments**
 
-A framework for Kenshi's reworked ranged combat system featuring new ballistics, behavior, and weapon and ammo templates. Modder's are welcome to use and/or modify codes.
+A framework for Kenshi's reworked ranged combat system featuring new ballistics, behavior, and weapon and ammo templates. Modder's are welcome to use and/or modify codes. No weapons are placed in-game. You need to spawn them from debug menu.
 
 ## Requirements
 

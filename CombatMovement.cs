@@ -79,7 +79,7 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
             __instance.Library.IndexOf(clip) is var gait && gait >= 0 &&
             (__instance.Rigs is null || __instance.Rigs.Plays(cold.Appearance!, clip)))
         {
-            if (clip != BolterCarryAnimation.AimWalk)
+            if (clip != BolterCarryAnimation.ForwardRun)
             {
                 // SideStep appends its strafe clip after the base leg layers.
                 if (legsShare < 1f && legs < lower.Count && lower[legs].Index == __instance.Library.Strafe(in stance))
@@ -249,8 +249,8 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
             }
 
             cold.FaceSlot = move.Target.Slot;
-            if (cold.Fighter?.Crossbow?.Data.StringId != RifleItems.BolterId)
-                cold.CombatRunning = false;
+            cold.CombatRunning = cold.Fighter?.Crossbow?.Data.StringId == RifleItems.BolterId &&
+                                 BolterCarryAnimation.RifleInHands(cold);
             if (cold.Steer is { } steer) steer.Active = false;
             var facing = table.Previous[move.Target.Slot].Position - next.Position;
             if (facing.X * facing.X + facing.Z * facing.Z > 1e-4f)

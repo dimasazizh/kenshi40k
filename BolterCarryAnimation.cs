@@ -18,13 +18,16 @@ internal static class BolterCarryAnimation
     private const string FileId = "14-Kenshi40K.mod";
     private const string Skeleton = "Bolter/kenshi40k-bolter-carry-female.skeleton";
     internal const string ClipName = "kenshi40k_bolter_lowready_female";
-    internal static bool IsCarryClip(string name) => name == ClipName;
+    private const string FittedCarryId = "24-Kenshi40K.mod";
+    private const string FittedCarry = "k40k_stand_idle_loop";
+    private const double FittedCarrySeconds = 299.0 / 30.0;
+    internal static bool IsCarryClip(string name) => name is ClipName or FittedCarry;
     private const double LoopSeconds = 74.0 / 30.0;
     private const string FixedRifleSkeleton = "Bolter/kenshi40k-fixed-rifle-female.skeleton";
-    internal const string AimWalk = "k40k_walk_loop_f";
+    internal const string ForwardRun = "k40k_run_loop_f";
     private static readonly string[] CombatClips =
     [
-        AimWalk, "k40k_run_loop_fr", "k40k_run_loop_rr", "k40k_run_loop_br",
+        ForwardRun, "k40k_run_loop_fr", "k40k_run_loop_rr", "k40k_run_loop_br",
         "k40k_run_loop_b", "k40k_run_loop_bl", "k40k_run_loop_ll", "k40k_run_loop_fl"
     ];
     private const string FixedRifleFileId = "15-Kenshi40K.mod";
@@ -71,6 +74,13 @@ internal static class BolterCarryAnimation
 
         var file = data.Add(FixedRifleFileId, FcsRecordType.AnimationFile, "Kenshi40K FixedRifle");
         file.Filenames["female animation"] = FixedRifleSkeleton;
+        var carry = data.Add(FittedCarryId, FcsRecordType.Animation, "Kenshi40K Fitted Bolter Carry");
+        carry.Ints["category"] = AnimationLibrary.RangedCategory;
+        carry.Strings["layer"] = "upper";
+        carry.Strings["anim name"] = FittedCarry;
+        carry.Bools["loop"] = true;
+        carry.Bools["override L arm"] = true;
+        carry.Bools["override R arm"] = true;
         for (int i = 0; i < CombatClips.Length; i++)
         {
             if (i == 4) continue; // Straight back keeps Meitou's existing gait.
@@ -165,19 +175,22 @@ internal static class BolterCarryAnimation
             CombatGaits.Remove(cold);
         if (!IsLowReadyTravel(world, id, cold, hot) || __result.StumbleClip >= 0) return;
 
-        int clip = __instance.Library.IndexOfRecord(AnimationId);
+        bool bolterTravel = cold.Fighter?.Crossbow?.Data.StringId == RifleItems.BolterId;
+        int clip = __instance.Library.IndexOfRecord(bolterTravel ? FittedCarryId : AnimationId);
         if (clip < 0 || (__instance.Rigs is { } rigs &&
             !rigs.Plays(cold.Appearance!, __instance.Library.Definitions[clip].Name))) return;
 
         LasgunMod.ClearRifleAim(id);
         double elapsed = world.Tick * (double)world.TickSeconds;
-        __result = __result with { Technique = clip, Progress = (float)(elapsed % LoopSeconds / LoopSeconds) };
+        double duration = bolterTravel ? FittedCarrySeconds : LoopSeconds;
+        __result = __result with { Technique = clip, Progress = (float)(elapsed % duration / duration), PlayRate = 1f };
     }
 
     internal static void ClearDefaultArmSwing(AnimationLibrary library, int technique,
         List<(int Index, float Weight)> lower, List<(int Index, float Weight)> upper)
     {
-        if (technique < 0 || upper.Count == 0 || library.Definitions[technique].Id != AnimationId) return;
+        if (technique < 0 || upper.Count == 0 ||
+            library.Definitions[technique].Id is not (AnimationId or FittedCarryId)) return;
 
         // PickGait appends its default upper-body clips after the legs.
         lower.RemoveRange(lower.Count - upper.Count, upper.Count);

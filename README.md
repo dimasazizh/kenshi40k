@@ -40,9 +40,16 @@ To regenerate the packaged assets from `references/lasgun`, run `py tools/conver
 To regenerate the Lasgun V2 mesh and texture, run `py tools/convert_lasgun_v2.py` with Pillow installed.
 To regenerate the Bolter and Stillpiercer meshes and textures, run `py tools/convert_rifles.py` with Pillow and a `tar` that can read RAR archives.
 
-### How to Build Auto
-Run in powershell from root folder:  
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Deploy
+### Auto build
+1. Open build.ps1.
+2. Find $destination.
+2. Replace ~kenshi install folder~ with your Kenshi installation full path in 
+```md
+$destination = '~kenshi install folder~\mods\Kenshi40K'
+```
+3. Run in powershell from root folder
+....* Auto deploy to Kenshi Mod folder: powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Deploy
+....* Create zip file: powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Zip
 
 ## Credits
 Lasgun - "Lasgun" (https://skfb.ly/6VCDq) by D3 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  

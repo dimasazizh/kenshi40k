@@ -55,6 +55,8 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
             prefix: new HarmonyMethod(typeof(CombatMovement), nameof(KeepCombatOnReposition)));
         harmony.Patch(AccessTools.Method(typeof(PursuitSystem), "Pursue"),
             prefix: new HarmonyMethod(typeof(CombatMovement), nameof(KeepRepositionPath)));
+        harmony.Patch(AccessTools.Method(typeof(MovementSystem), "FaceOf"),
+            postfix: new HarmonyMethod(typeof(CombatMovement), nameof(FaceWhileRunning)));
         harmony.Patch(AccessTools.Method(typeof(AnimationSystem), "PickGait"),
             postfix: new HarmonyMethod(typeof(CombatMovement), nameof(UseRifleTravelGait)));
     }
@@ -295,6 +297,23 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
 
     private static bool KeepRepositionPath(World world, CharacterTable table, int i) =>
         world.SystemOf<CombatMovement>()?.moves.ContainsKey(table.IdOf(i)) != true;
+
+    private static void FaceWhileRunning(ReadOnlySpan<CharacterHot> prev, in CharacterHot n, CharacterCold cold,
+        ref Vector2? __result)
+    {
+        // Combat running normally disables target-facing path movement. For an explicit
+        // Bolter reposition, keep the path direction independent of the aim direction.
+        int target = cold.FaceSlot;
+        if (__result.HasValue || !cold.CombatRunning || !cold.InCombat ||
+            n.Task != (byte)CharacterTask.Attack || cold.Fighter?.Crossbow?.Data.StringId != RifleItems.BolterId ||
+            !BolterCarryAnimation.RifleInHands(cold) || (uint)target >= (uint)prev.Length || !prev[target].Alive)
+            return;
+
+        var delta = prev[target].Position - n.Position;
+        var facing = new Vector2(delta.X, delta.Z);
+        if (facing.LengthSquared() > 1e-4f)
+            __result = Vector2.Normalize(facing);
+    }
 
     public void Hash(ref StateHasher hasher)
     {

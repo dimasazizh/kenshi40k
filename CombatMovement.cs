@@ -75,27 +75,23 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
         ref int legs, ref float legsShare)
     {
         BolterCarryAnimation.ClearDefaultArmSwing(__instance.Library, technique, lower, upper);
-        if (!stance.Combat || !cold.RangedCombatMode || cold.Fighter?.Crossbow is null) return;
+        if (!cold.RangedCombatMode || cold.Fighter?.Crossbow is null) return;
 
         if (BolterCarryAnimation.CombatClip(cold) is { } clip &&
             __instance.Library.IndexOf(clip) is var gait && gait >= 0 &&
             (__instance.Rigs is null || __instance.Rigs.Plays(cold.Appearance!, clip)))
         {
-            if (clip != BolterCarryAnimation.ForwardRun)
-            {
-                // SideStep appends its strafe clip after the base leg layers.
-                if (legsShare < 1f && legs < lower.Count && lower[legs].Index == __instance.Library.Strafe(in stance))
-                    lower.RemoveAt(legs);
-                legsShare = 1f;
-            }
-            if (legsShare <= 0f) return;
+            // SideStep appends its strafe clip after the base leg layers.
+            if (legsShare < 1f && legs < lower.Count && lower[legs].Index == __instance.Library.Strafe(in stance))
+                lower.RemoveAt(legs);
+            legsShare = 1f;
             lower.RemoveRange(0, legs);
             lower.Insert(0, (gait, legsShare));
             legs = 1;
             return;
         }
 
-        if (legsShare <= 0f || MathF.Abs(speed) < AnimationSystem.MovingSpeed) return;
+        if (!stance.Combat || legsShare <= 0f || MathF.Abs(speed) < AnimationSystem.MovingSpeed) return;
 
         // Use the travel gait during rifle movement. Keep the existing strafe and upper-body layers.
         upper.Clear(); // PickGait already copied any upper clips to the combined list.
@@ -230,9 +226,16 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
             ref var next = ref table.Next[slot];
             var destination = new Vector2(move.Point.X, move.Point.Z);
             var position = new Vector2(next.Position.X, next.Position.Z);
-            bool stoppedShort = (next.Flags & (ushort)MoveFlags.AnyPath) == 0 &&
-                (Vector2.DistanceSquared(position, destination) > MovementSystem.FinalArrive * MovementSystem.FinalArrive ||
-                    MathF.Abs(next.Position.Y - move.Point.Y) > MovementSystem.ArriveRadius);
+            bool noPath = (next.Flags & (ushort)MoveFlags.AnyPath) == 0;
+            bool atDestination =
+                Vector2.DistanceSquared(position, destination) <= MovementSystem.FinalArrive * MovementSystem.FinalArrive &&
+                MathF.Abs(next.Position.Y - move.Point.Y) <= MovementSystem.ArriveRadius;
+            if (move.Started && noPath && atDestination)
+            {
+                ended.Add(id);
+                continue;
+            }
+            bool stoppedShort = noPath && !atDestination;
             bool retry = move.Started && (cold.PathFailed || stoppedShort) && move.PathRetries < 2;
             if (retry && next.TaskTime > 0)
                 next.TaskTime -= world.StepSeconds(slot);

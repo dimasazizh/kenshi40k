@@ -19,16 +19,16 @@ internal static class BolterCarryAnimation
     private const string Skeleton = "Bolter/kenshi40k-bolter-carry-female.skeleton";
     internal const string ClipName = "kenshi40k_bolter_lowready_female";
     private const string FittedCarryId = "24-Kenshi40K.mod";
+    private const string CombatAimId = "25-Kenshi40K.mod";
     private const string FittedCarry = "k40k_stand_idle_loop";
     private const double FittedCarrySeconds = 299.0 / 30.0;
     internal static bool IsCarryClip(string name) => name is ClipName or FittedCarry;
     private const double LoopSeconds = 74.0 / 30.0;
     private const string FixedRifleSkeleton = "Bolter/kenshi40k-fixed-rifle-female.skeleton";
-    internal const string ForwardRun = "k40k_run_loop_f";
-    private static readonly string[] CombatClips =
+    private static readonly string?[] CombatClips =
     [
-        ForwardRun, "k40k_run_loop_fr", "k40k_run_loop_rr", "k40k_run_loop_br",
-        "k40k_run_loop_b", "k40k_run_loop_bl", "k40k_run_loop_ll", "k40k_run_loop_fl"
+        null, "k40k_run_loop_fr", "k40k_run_loop_rr", "k40k_run_loop_br",
+        null, "k40k_run_loop_bl", "k40k_run_loop_ll", "k40k_run_loop_fl"
     ];
     private const string FixedRifleFileId = "15-Kenshi40K.mod";
     private sealed class CombatGait
@@ -81,10 +81,17 @@ internal static class BolterCarryAnimation
         carry.Bools["loop"] = true;
         carry.Bools["override L arm"] = true;
         carry.Bools["override R arm"] = true;
+        var aim = data.Add(CombatAimId, FcsRecordType.Animation, "Kenshi40K Bolter Combat Aim");
+        aim.Ints["category"] = AnimationLibrary.RangedCategory;
+        aim.Strings["layer"] = "upper";
+        aim.Strings["anim name"] = data.Data.OfType(FcsRecordType.Animation)
+            .FirstOrDefault(record => record.BaseName == AnimationLibrary.RangedAimRecord)
+            ?.GetString("anim name") ?? AnimationLibrary.RangedAimRecord;
+        aim.Bools["override L arm"] = true;
+        aim.Bools["override R arm"] = true;
         for (int i = 0; i < CombatClips.Length; i++)
         {
-            if (i == 4) continue; // Straight back keeps Meitou's existing gait.
-            string clip = CombatClips[i];
+            if (CombatClips[i] is not { } clip) continue;
             var animation = data.Add($"{16 + i}-Kenshi40K.mod", FcsRecordType.Animation, clip);
             animation.Ints["category"] = AnimationLibrary.RangedCategory;
             animation.Strings["layer"] = "lower";
@@ -158,24 +165,48 @@ internal static class BolterCarryAnimation
         float ahead = Vector2.Dot(motion, forward);
         float side = Vector2.Dot(motion, new Vector2(forward.Y, -forward.X));
         string? combatClip = null;
-        if (cold.RangedCombatMode && cold.Fighter?.Crossbow?.Data.StringId == RifleItems.BolterId &&
-            RifleInHands(cold) &&
+        bool bolterTravel = cold.Fighter?.Crossbow?.Data.StringId == RifleItems.BolterId;
+        bool combatAdvance = bolterTravel && cold.InCombat && cold.RangedCombatMode && RifleInHands(cold) &&
             CanUseCarry(cold) && !cold.Crouched && (CharacterTask)hot.Task == CharacterTask.Attack &&
-            __result.StumbleClip < 0 && motion.Length() >= AnimationSystem.MovingSpeed)
+            __result.StumbleClip < 0 && motion.Length() >= AnimationSystem.MovingSpeed;
+        if (combatAdvance)
         {
             int direction = (int)MathF.Round(MathF.Atan2(side, ahead) / (MathF.PI / 4f));
             int octant = (direction + CombatClips.Length) % CombatClips.Length;
-            if (octant != 4)
-                combatClip = CombatClips[octant];
+            combatClip = CombatClips[octant];
         }
 
         if (combatClip is not null)
             CombatGaits.GetValue(cold, static _ => new CombatGait()).Clip = combatClip;
         else
             CombatGaits.Remove(cold);
+        if (combatAdvance && world.SystemOf<CombatSystem>() is { } combat)
+        {
+            var state = combat.StateOf(id);
+            var target = new CharacterId(state.TargetSlot, state.TargetGeneration);
+            if (world.Characters.TryResolveNext(target, out int slot) &&
+                world.Characters.Cold(slot)?.Medical is { Incapacitated: false })
+            {
+                // The stock aim definition is full-body and suppresses PickGait.
+                // Preserve its aim or shot phase on an upper-body definition.
+                int nativeAim = __instance.Library.IndexOf(AnimationLibrary.RangedAimRecord);
+                int upperAim = __instance.Library.IndexOfRecord(CombatAimId);
+                if (upperAim >= 0 && (__result.Technique < 0 || __result.Technique == nativeAim))
+                {
+                    bool closing = __result.Technique < 0;
+                    if (closing) LasgunMod.SetRifleAim(world, id, slot, cold);
+                    __result = __result with
+                    {
+                        Technique = upperAim,
+                        Progress = closing ? 0.5f : __result.Progress,
+                        PlayRate = 1f
+                    };
+                }
+                return;
+            }
+        }
         if (!IsLowReadyTravel(world, id, cold, hot) || __result.StumbleClip >= 0) return;
 
-        bool bolterTravel = cold.Fighter?.Crossbow?.Data.StringId == RifleItems.BolterId;
         int clip = __instance.Library.IndexOfRecord(bolterTravel ? FittedCarryId : AnimationId);
         if (clip < 0 || (__instance.Rigs is { } rigs &&
             !rigs.Plays(cold.Appearance!, __instance.Library.Definitions[clip].Name))) return;
@@ -190,7 +221,7 @@ internal static class BolterCarryAnimation
         List<(int Index, float Weight)> lower, List<(int Index, float Weight)> upper)
     {
         if (technique < 0 || upper.Count == 0 ||
-            library.Definitions[technique].Id is not (AnimationId or FittedCarryId)) return;
+            library.Definitions[technique].Id is not (AnimationId or FittedCarryId or CombatAimId)) return;
 
         // PickGait appends its default upper-body clips after the legs.
         lower.RemoveRange(lower.Count - upper.Count, upper.Count);

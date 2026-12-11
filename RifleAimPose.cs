@@ -31,11 +31,16 @@ public sealed partial class LasgunMod
         ref var next = ref table.Next[i];
         var target = table.Previous[t].Position;
         FaceOpponent(ref next, cold, target);
-        if (StyleFor(cold.Fighter?.Crossbow?.Data.StringId) is not { } style) return;
+        SetRifleAim(world, table.IdOf(i), t, cold);
+    }
 
-        var id = table.IdOf(i);
+    internal static void SetRifleAim(World world, CharacterId id, int targetSlot, CharacterCold cold)
+    {
+        if (StyleFor(cold.Fighter?.Crossbow?.Data.StringId) is not { } style) return;
         if (RifleAims.TryGetValue(id, out var shot) && world.Tick <= shot.ShotUntil) return;
-        RifleAims[id] = new RifleAim(target + Vector3.UnitY * CombatSystem.AimHeightOf(table.Cold(t)), style.Muzzle, -1);
+        var table = world.Characters;
+        var target = table.Previous[targetSlot].Position;
+        RifleAims[id] = new RifleAim(target + Vector3.UnitY * CombatSystem.AimHeightOf(table.Cold(targetSlot)), style.Muzzle, -1);
     }
 
     private static void ClearInactiveAim(World world, int i, ref CombatSlot s, bool fighting)

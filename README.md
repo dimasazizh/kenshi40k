@@ -8,7 +8,7 @@ A framework for Kenshi's reworked ranged combat system featuring new ballistics,
 
 [MeitouClient](https://github.com/VlcekM/MeitouClient/releases)
 
-## Moving in combat
+## Moving and behavior in combat
 
 Right-click the ground once to reposition selected fighters while they face and attack their current targets. Double right-click the same spot to disengage and move normally. Shift-right-click still queues a move. A third option for "RANGED" mode is introduced. It sets the character to always use ranged weapon even if engaged in melee.
 

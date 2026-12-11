@@ -100,11 +100,11 @@ internal static class BolterCarryAnimation
             animation.Floats["play speed"] = 1f;
             if (i == 0)
             {
-                // Each planted foot sweeps back about 11–12 Kenshi units in the forward loop.
-                // Meitou advances synced phase by speed times play speed.
+                // The 74-frame clip contains four full strides, each covering about 23 units.
+                const float forwardLoopDistance = 4f * 23f;
                 animation.Bools["synchs"] = true;
-                animation.Floats["move speed"] = 23f / (74f / 30f);
-                animation.Floats["play speed"] = 1f / 23f;
+                animation.Floats["move speed"] = forwardLoopDistance / (74f / 30f);
+                animation.Floats["play speed"] = 1f / forwardLoopDistance;
             }
         }
         return true;
@@ -125,7 +125,7 @@ internal static class BolterCarryAnimation
         RifleItems.StillpiercerId or RifleItems.MeltaGunId;
 
     internal static bool RifleInHands(CharacterCold cold) =>
-        HandHold.OfDrawn(cold.DrawnWeapon).Weapon == HandHold.OfCategory((int)WeaponCategory.Bow).Weapon;
+        cold.DrawnWeapon == HandHold.OfCategory((int)WeaponCategory.Bow).Weapon;
 
     private static bool CanUseCarry(CharacterCold cold) =>
         HasModRifle(cold) && cold.Appearance is { Female: true } look && HasFemaleHumanMesh(look.BodyMesh) &&
@@ -186,49 +186,56 @@ internal static class BolterCarryAnimation
         float ahead = Vector2.Dot(motion, forward);
         float side = Vector2.Dot(motion, new Vector2(forward.Y, -forward.X));
         bool bolterMoving = IsBolterMovingWithRifle(cold, hot);
-        bool combatAdvance = bolterMoving && (CharacterTask)hot.Task == CharacterTask.Attack &&
+        bool bolterEngaged = cold.Fighter?.Crossbow?.Data.StringId == RifleItems.BolterId &&
+            RifleInHands(cold) && CanUseCarry(cold) && (CharacterTask)hot.Task == CharacterTask.Attack &&
             __result.StumbleClip < 0;
-        if (combatAdvance && world.SystemOf<CombatSystem>() is { } combat)
+        var combat = world.SystemOf<CombatSystem>();
+        var pose = bolterEngaged || bolterMoving ? combat?.RangedPoseOf(id, world.Tick, world.TickSeconds) : null;
+        if (bolterEngaged && combat is not null)
         {
             var state = combat.StateOf(id);
             var target = new CharacterId(state.TargetSlot, state.TargetGeneration);
             if (world.Characters.TryResolveNext(target, out int slot) &&
                 world.Characters.Cold(slot)?.Medical is { Incapacitated: false })
             {
-                int direction = (int)MathF.Round(MathF.Atan2(side, ahead) / (MathF.PI / 4f));
-                int octant = (direction + CombatClips.Length) % CombatClips.Length;
-                CombatGaits.GetValue(cold, static _ => new CombatGait()).Clip = CombatClips[octant];
-                // The stock aim definition is full-body and suppresses PickGait.
-                // Preserve its aim or shot phase on an upper-body definition.
-                int nativeAim = __instance.Library.IndexOf(AnimationLibrary.RangedAimRecord);
-                int upperAim = __instance.Library.IndexOfRecord(CombatAimId);
-                if (upperAim >= 0 && (__result.Technique < 0 || __result.Technique == nativeAim))
+                if (bolterMoving)
                 {
-                    bool closing = __result.Technique < 0;
-                    if (closing) LasgunMod.SetRifleAim(world, id, slot, cold);
-                    __result = __result with
-                    {
-                        Technique = upperAim,
-                        Progress = closing ? 0.5f : __result.Progress,
-                        PlayRate = 1f
-                    };
+                    int direction = (int)MathF.Round(MathF.Atan2(side, ahead) / (MathF.PI / 4f));
+                    int octant = (direction + CombatClips.Length) % CombatClips.Length;
+                    CombatGaits.GetValue(cold, static _ => new CombatGait()).Clip = CombatClips[octant];
                 }
+                else
+                    CombatGaits.Remove(cold);
+
+                int upperAim = __instance.Library.IndexOfRecord(CombatAimId);
+                if (bolterMoving && upperAim >= 0 && pose is { Pose: RangedPose.Aim or RangedPose.Shot })
+                {
+                    LasgunMod.SetRifleAim(world, id, slot, cold);
+                    __result = __result with { Technique = upperAim, PlayRate = 1f };
+                }
+                else if (bolterMoving && pose is null)
+                    ApplyCarry(__instance, world, id, cold, true, ref __result);
                 return;
             }
         }
         CombatGaits.Remove(cold);
         bool retreat = IsBolterRetreat(world, id, cold, hot);
-        bool bolterCarry = retreat || (bolterMoving && __result.Technique < 0);
+        bool bolterCarry = retreat || (bolterMoving && pose is null);
         if (__result.StumbleClip >= 0 || (!bolterCarry && !IsLowReadyTravel(world, id, cold, hot))) return;
+        ApplyCarry(__instance, world, id, cold, bolterCarry, ref __result);
+    }
 
-        int clip = __instance.Library.IndexOfRecord(bolterCarry ? CombatCarryId : AnimationId);
-        if (clip < 0 || (__instance.Rigs is { } rigs &&
-            !rigs.Plays(cold.Appearance!, __instance.Library.Definitions[clip].Name))) return;
+    private static void ApplyCarry(AnimationSystem system, World world, CharacterId id, CharacterCold cold,
+        bool bolterCarry, ref CombatView view)
+    {
+        int clip = system.Library.IndexOfRecord(bolterCarry ? CombatCarryId : AnimationId);
+        if (clip < 0 || (system.Rigs is { } rigs &&
+            !rigs.Plays(cold.Appearance!, system.Library.Definitions[clip].Name))) return;
 
         LasgunMod.ClearRifleAim(id);
         double elapsed = world.Tick * (double)world.TickSeconds;
         double duration = bolterCarry ? CombatCarrySeconds : LoopSeconds;
-        __result = __result with { Technique = clip, Progress = (float)(elapsed % duration / duration), PlayRate = 1f };
+        view = view with { Technique = clip, Progress = (float)(elapsed % duration / duration), PlayRate = 1f };
     }
 
     internal static void ClearDefaultArmSwing(AnimationLibrary library, int technique,

@@ -43,13 +43,13 @@ To regenerate the Bolter and Stillpiercer meshes and textures, run `py tools/con
 ### Auto build
 1. Open build.ps1.
 2. Find $destination.
-2. Replace __kenshi install folder__ with your Kenshi installation full path in 
+2. Replace _kenshi install folder_ with your Kenshi installation full path in 
 ```md
-$destination = '__kenshi install folder__\mods\Kenshi40K'
+$destination = 'kenshi install folder\mods\Kenshi40K'
 ```
 3. Run in powershell from root folder
-- Auto deploy to Kenshi Mod folder: powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Deploy
-- Create zip file: powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Zip
+- __Auto deploy to Kenshi Mod folder__: powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Deploy
+- __Create zip file__: powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Zip
 
 ## Credits
 Lasgun - "Lasgun" (https://skfb.ly/6VCDq) by D3 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  

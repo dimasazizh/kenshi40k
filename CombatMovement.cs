@@ -19,6 +19,8 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
     private const float DoubleClickRadius = 12f;
     private const float BackpedalSpeed = 0.6f;
     private const float ForwardAndSidewaysSpeed = 0.7f;
+    private const float RifleStrafeCap = 0.60f;
+    private const float RifleBackpedalCap = 0.55f;
     private static readonly ConditionalWeakTable<PlayerInterface, MoveGesture> Gestures = new();
     // OrderGiver can clone the move while filtering recipients. A shared empty Points map survives that copy.
     private static readonly IReadOnlyDictionary<CharacterId, Vector3> CombatOrderMarker =
@@ -300,8 +302,23 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
         __result = speed;
     }
 
-    private static void SlowCombatStep(World world, int i, in CharacterHot p, ref MovementSystem.StepState s)
+    private static void SlowCombatStep(World world, int i, in CharacterHot p, in CharacterHot n,
+        CharacterCold cold, ref MovementSystem.StepState s)
     {
+        if (cold.InCombat && BolterCarryAnimation.HasModRifle(cold) &&
+            (cold.RangedCombatMode || BolterCarryAnimation.RifleInHands(cold)))
+        {
+            var rifleFacing = new Vector2(MathF.Sin(n.Yaw), MathF.Cos(n.Yaw));
+            float forward = Math.Clamp(Vector2.Dot(s.Dir, rifleFacing), -1f, 1f);
+            float directionCap = forward < 0f
+                ? RifleStrafeCap + (RifleBackpedalCap - RifleStrafeCap) * -forward
+                : RifleStrafeCap + (1f - RifleStrafeCap) * forward * forward;
+            float walkingSpeed = n.WalkSpeed > 0f ? n.WalkSpeed : n.MaxSpeed * 0.5f;
+            // Both steering and paths reach StepBody after acceleration. Cap their actual travel here.
+            s.Speed = MathF.Min(s.Speed, walkingSpeed * directionCap);
+            return;
+        }
+
         if (world.SystemOf<CombatMovement>() is not { } movement ||
             !movement.moves.TryGetValue(world.Characters.IdOf(i), out var move)) return;
 

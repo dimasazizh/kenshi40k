@@ -6,6 +6,7 @@ using Meitou.Data.Gameplay.Combat;
 using Meitou.Modding;
 using Meitou.Simulation;
 using Meitou.Simulation.Movement;
+using Meitou.Simulation.Player;
 
 namespace Kenshi40K;
 
@@ -35,9 +36,42 @@ internal static class BolterCarryAnimation
         }
     }
 
-    public static void Install(ModContext context) => context.Harmony.Patch(
-        AccessTools.Method(typeof(AnimationSystem), "ViewOf"),
-        postfix: new HarmonyMethod(typeof(BolterCarryAnimation), nameof(ChooseCarry)));
+    public static void Install(ModContext context)
+    {
+        context.Harmony.Patch(
+            AccessTools.Method(typeof(AnimationSystem), "ViewOf"),
+            postfix: new HarmonyMethod(typeof(BolterCarryAnimation), nameof(ChooseCarry)));
+        context.Harmony.Patch(
+            AccessTools.Method(typeof(World), "FillIdentity"),
+            postfix: new HarmonyMethod(typeof(BolterCarryAnimation), nameof(ShowTravelRifle)));
+    }
+
+    internal static bool HasModRifle(CharacterCold cold) => cold.Fighter?.Crossbow?.Data.StringId is
+        LasgunItems.LasgunId or LasgunItems.LasgunV2Id or RifleItems.BolterId or
+        RifleItems.StillpiercerId or RifleItems.MeltaGunId;
+
+    internal static bool RifleInHands(CharacterCold cold) =>
+        cold.DrawnWeapon == HandHold.OfCategory((int)WeaponCategory.Bow).Weapon;
+
+    private static bool CanUseCarry(CharacterCold cold) =>
+        HasModRifle(cold) && cold.Appearance is { Female: true } look && HasFemaleHumanMesh(look.BodyMesh) &&
+        cold.CarriedBy.IsNone && cold.Carrying.IsNone && cold.Aboard is null && cold.WaterState != 3 &&
+        cold.Medical is not ({ Incapacitated: true } or { Prone: true });
+
+    private static bool TravelWithRifle(CharacterCold cold, in CharacterHot hot) =>
+        !cold.InCombat && cold.IsPlayer && (cold.Orders & CharacterOrders.Ranged) != 0 &&
+        ((CharacterTask)hot.Task is CharacterTask.GoTo or CharacterTask.Follow) &&
+        new Vector2(hot.Velocity.X, hot.Velocity.Z).LengthSquared() > 0.25f && CanUseCarry(cold);
+
+    private static void ShowTravelRifle(World __instance, CharacterSnapshot s, int i)
+    {
+        // Travel carry is presentation only. It does not enter the combat controller or affect targeting.
+        if (__instance.Characters.Cold(i) is not { } cold ||
+            !TravelWithRifle(cold, __instance.Characters.Previous[i])) return;
+
+        s.WeaponDrawn = true;
+        s.RangedDrawn = true;
+    }
 
     private static bool HasFemaleHumanMesh(string path) =>
         Path.GetFileName(path.Replace('\\', '/')).Equals("human_female.mesh", StringComparison.OrdinalIgnoreCase);
@@ -45,17 +79,13 @@ internal static class BolterCarryAnimation
     private static void ChooseCarry(AnimationSystem __instance, World world, CharacterId id,
         CharacterCold cold, ref CombatView __result)
     {
-        if (__result.StumbleClip >= 0 ||
-            cold.Fighter?.Crossbow?.Data.StringId != RifleItems.BolterId ||
-            cold.DrawnWeapon != HandHold.OfCategory((int)WeaponCategory.Bow).Weapon ||
-            cold.Appearance is not { Female: true } look || !HasFemaleHumanMesh(look.BodyMesh) ||
-            !cold.CarriedBy.IsNone || cold.WaterState == 3 ||
-            cold.Medical is { Incapacitated: true } or { Prone: true })
-        {
-            return;
-        }
+        if (__result.StumbleClip >= 0 || !CanUseCarry(cold)) return;
 
-        var velocity = world.Characters.Next[id.Slot].Velocity;
+        ref readonly var hot = ref world.Characters.Next[id.Slot];
+        if (!RifleInHands(cold) && !TravelWithRifle(cold, hot)) return;
+        if (cold.InCombat && cold.Fighter?.Crossbow?.Data.StringId != RifleItems.BolterId) return;
+
+        var velocity = hot.Velocity;
         if (new Vector2(velocity.X, velocity.Z).LengthSquared() <= 0.25f) return;
 
         int stockAim = __instance.Library.IndexOf(AnimationLibrary.RangedAimRecord);

@@ -39,12 +39,12 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Deplo
 The Melta Gun fires seven heat pulses per trigger pull, with one straight ahead and six spread around it. It produces a short orange flame cone instead of a tracer. A Melta Fuel Canister provides eight bursts. Give a character both items from the debug catalog to test spread, fuel use, and close-range damage. Run `py tools/convert_meltagun.py` with Pillow to regenerate its mesh and base-color texture.
 
 ### Credits
-Lasgun - "Lasgun" (https://skfb.ly/6VCDq) by D3 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
-Bolter - "bolter sketchfab" (https://skfb.ly/6WGPE) by kevin lauretta is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
-Stillpiercer - "Stillpiercer" (https://skfb.ly/6xRIV) by Artem Goyko is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
-Warhammer 40K Lasgun - "WARHAMMER 40K LASGUN" (https://skfb.ly/pHAYC) by leoxx300 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
-Melta - "Meltagun" (https://skfb.ly/prFKX) by rudolfs is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
-Bolter - "Warhammer-40k-bolt-rifle" (https://skfb.ly/pqE6I) by Kaiser-E is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
-Flamer - "heavy flammer warhammer 40k" (https://skfb.ly/pIpoW) by leoxx300 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
-Plasma gun - "Warhammer 40.000 - Plasma Gun" (https://skfb.ly/p8Os6) by Iñaki "nani" Zabalgoitia is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
-Weapon Animations - https://www.fab.com/listings/509f8c0a-3eb8-46cb-bda9-3cf1a48d6aa0?lang=en
+Lasgun - "Lasgun" (https://skfb.ly/6VCDq) by D3 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  
+Bolter - "bolter sketchfab" (https://skfb.ly/6WGPE) by kevin lauretta is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  
+Stillpiercer - "Stillpiercer" (https://skfb.ly/6xRIV) by Artem Goyko is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  
+Warhammer 40K Lasgun - "WARHAMMER 40K LASGUN" (https://skfb.ly/pHAYC) by leoxx300 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  
+Melta - "Meltagun" (https://skfb.ly/prFKX) by rudolfs is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  
+Bolter - "Warhammer-40k-bolt-rifle" (https://skfb.ly/pqE6I) by Kaiser-E is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  
+Flamer - "heavy flammer warhammer 40k" (https://skfb.ly/pIpoW) by leoxx300 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  
+Plasma gun - "Warhammer 40.000 - Plasma Gun" (https://skfb.ly/p8Os6) by Iñaki "nani" Zabalgoitia is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  
+Weapon Animations - https://www.fab.com/listings/509f8c0a-3eb8-46cb-bda9-3cf1a48d6aa0?lang=en  

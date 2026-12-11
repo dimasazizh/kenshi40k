@@ -49,11 +49,11 @@ $destination = 'kenshi install folder\mods\Kenshi40K'
 ```
 3. Run in powershell from root folder
    - __Auto deploy to Kenshi Mod folder__:
-   ```sh
+   ```shell
    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Deploy
    ```
    - __Create zip file__: 
-   ```sh
+   ```shell
    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Zip
    ```
 

@@ -30,6 +30,10 @@ To regenerate the packaged assets from `references/lasgun`, run `py tools/conver
 To regenerate the Lasgun V2 mesh and texture, run `py tools/convert_lasgun_v2.py` with Pillow installed.
 To regenerate the Bolter and Stillpiercer meshes and textures, run `py tools/convert_rifles.py` with Pillow and a `tar` that can read RAR archives.
 
+## How to Build
+Run in powershell from root folder:  
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Deploy
+
 ## Melta Gun
 
 The Melta Gun fires seven heat pulses per trigger pull, with one straight ahead and six spread around it. It produces a short orange flame cone instead of a tracer. A Melta Fuel Canister provides eight bursts. Give a character both items from the debug catalog to test spread, fuel use, and close-range damage. Run `py tools/convert_meltagun.py` with Pillow to regenerate its mesh and base-color texture.

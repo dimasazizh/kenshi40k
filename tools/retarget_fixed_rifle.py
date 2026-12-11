@@ -137,7 +137,7 @@ def main():
         tracks = {key: bytearray() for key in mapping}
         tracks['Bip01 Prop2'] = bytearray()
         leg_only = name == 'k40k_walk_loop_f' or name in {
-            f'k40k_run_loop_{direction}' for direction in ('f', 'fl', 'fr', 'll', 'rr', 'bl', 'br')
+            f'k40k_run_loop_{direction}' for direction in ('f', 'fl', 'fr', 'll', 'rr', 'bl', 'br', 'b')
         }
         if leg_only:
             # The aiming layer supplies the pelvis, torso, arms and weapon attachment.
@@ -171,7 +171,7 @@ def main():
             fit_travel_tracks(tracks, *rig)
         if name == 'k40k_stand_idle_loop':
             tracks = {key: track for key, track in tracks.items()
-                      if key.split()[-1] not in ('Pelvis', 'Thigh', 'Calf', 'Foot', 'Toe0')}
+                      if key.endswith(('Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Prop2'))}
         payload = bytearray(name.encode() + b'\n' + struct.pack('<f', duration))
         for key, track in tracks.items():
             payload.extend(chunk(0x4100, struct.pack('<H', handles[key]) + track))

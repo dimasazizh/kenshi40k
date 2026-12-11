@@ -12,7 +12,7 @@ namespace Kenshi40K;
 
 public sealed partial class LasgunMod
 {
-    private readonly record struct RifleAim(Vector3 Point, Vector3 Muzzle, long ShotUntil);
+    private readonly record struct RifleAim(Vector3 Point, Vector3 Muzzle, long ShotUntil, bool IsBolter);
     private static readonly ConcurrentDictionary<CharacterId, RifleAim> RifleAims = new();
 
     private static void InstallRifleAim(ModContext context)
@@ -36,11 +36,13 @@ public sealed partial class LasgunMod
 
     internal static void SetRifleAim(World world, CharacterId id, int targetSlot, CharacterCold cold)
     {
-        if (StyleFor(cold.Fighter?.Crossbow?.Data.StringId) is not { } style) return;
+        string? weapon = cold.Fighter?.Crossbow?.Data.StringId;
+        if (StyleFor(weapon) is not { } style) return;
         if (RifleAims.TryGetValue(id, out var shot) && world.Tick <= shot.ShotUntil) return;
         var table = world.Characters;
         var target = table.Previous[targetSlot].Position;
-        RifleAims[id] = new RifleAim(target + Vector3.UnitY * CombatSystem.AimHeightOf(table.Cold(targetSlot)), style.Muzzle, -1);
+        RifleAims[id] = new RifleAim(target + Vector3.UnitY * CombatSystem.AimHeightOf(table.Cold(targetSlot)),
+            style.Muzzle, -1, weapon == RifleItems.BolterId);
     }
 
     private static void ClearInactiveAim(World world, int i, ref CombatSlot s, bool fighting)
@@ -78,15 +80,13 @@ public sealed partial class LasgunMod
         if (!live.RangedDrawn || live.WeaponsHidden || overrides is not null || live.Anchor is not null) return;
 
         float carryWeight = 0f;
-        float legacyCarryWeight = 0f;
+        float fittedWeight = 0f;
         foreach (var layer in layers)
         {
             if (BolterCarryAnimation.IsCarryClip(layer.Def.Clip.Name))
-            {
                 carryWeight += layer.Weight;
-                if (layer.Def.Clip.Name == BolterCarryAnimation.ClipName)
-                    legacyCarryWeight += layer.Weight;
-            }
+            if (layer.Def.Clip.Name == BolterCarryAnimation.CombatCarryClip)
+                fittedWeight += layer.Weight;
         }
 
         // CharacterFeed.DrawKey stores the world epoch in the top byte.
@@ -97,10 +97,23 @@ public sealed partial class LasgunMod
 
         var rig = scratch.Rig;
         if (rig.Handle("Bip01 Spine2") is not { } chest || rig.Handle("Bip01 Prop2") is not { } rifle) return;
+        if (fittedWeight > 0f && rig.Handle("Bip01 Spine") is { } spine &&
+            rig.Handle("Bip01 L Foot") is { } left && rig.Handle("Bip01 R Foot") is { } right)
+        {
+            var leftFoot = scratch.DerivedPosition[left];
+            var rightFoot = scratch.DerivedPosition[right];
+            float legHeight = MathF.Max(1f, scratch.DerivedPosition[spine].Y - (leftFoot.Y + rightFoot.Y) * 0.5f);
+            float stride = Math.Clamp((leftFoot.Z - rightFoot.Z) / legHeight, -1f, 1f);
+            float radians = Math.Clamp(fittedWeight, 0f, 1f) * (MathF.PI / 180f);
+            var lean = Quaternion.CreateFromAxisAngle(Vector3.UnitX, (7f + 4f * MathF.Abs(stride)) * radians);
+            var twist = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 3f * stride * radians);
+            TurnRifleSubtree(scratch, skin, spine, rifle, twist * lean);
+        }
         var pivot = scratch.DerivedPosition[chest];
         var bore = Vector3.Transform(Vector3.UnitY, scratch.DerivedRotation[rifle]);
         var turn = Quaternion.Identity;
 
+        float legacyCarryWeight = carryWeight - fittedWeight;
         if (legacyCarryWeight > 0f)
         {
             // Keep the reference arm motion, but lower the entire grip when the sampled barrel
@@ -121,29 +134,69 @@ public sealed partial class LasgunMod
             var muzzle = scratch.TagTransform(rifle, Matrix4x4.CreateTranslation(aim.Muzzle)).Translation;
             var target = Vector3.Transform(aim.Point, modelFromWorld);
             var correction = AimCorrection(bore, muzzle, pivot, target);
-            // Whole-body facing handles large turns. Only apply a small residual to the torso.
-            float angle = 2f * MathF.Acos(Math.Clamp(MathF.Abs(correction.W), 0f, 1f));
-            const float maxLean = 20f * MathF.PI / 180f;
-            float blend = (1f - carryWeight) * Math.Min(1f, maxLean / Math.Max(angle, 0.001f));
-            turn = Quaternion.Slerp(Quaternion.Identity, correction, blend) * turn;
+            float blend = 1f - Math.Clamp(carryWeight, 0f, 1f);
+            if (aim.IsBolter)
+            {
+                // Rotate both arms around the shoulder line without bending the chest.
+                if (rig.Handle("Bip01 L Clavicle") is { } leftShoulder &&
+                    rig.Handle("Bip01 R Clavicle") is { } rightShoulder)
+                {
+                    var shoulderPivot = (scratch.DerivedPosition[leftShoulder] + scratch.DerivedPosition[rightShoulder]) * 0.5f;
+                    var aimTurn = AimCorrection(bore, muzzle, shoulderPivot, target);
+                    TurnRifleSubtree(scratch, skin, leftShoulder, rightShoulder,
+                        Quaternion.Slerp(Quaternion.Identity, aimTurn, blend), rifle, shoulderPivot);
+                }
+            }
+            else
+            {
+                float angle = 2f * MathF.Acos(Math.Clamp(MathF.Abs(correction.W), 0f, 1f));
+                const float maxLean = 20f * MathF.PI / 180f;
+                blend *= Math.Min(1f, maxLean / Math.Max(angle, 0.001f));
+                turn = Quaternion.Slerp(Quaternion.Identity, correction, blend) * turn;
+            }
         }
 
-        if (turn == Quaternion.Identity) return;
+        if (turn != Quaternion.Identity)
+            TurnRifleSubtree(scratch, skin, chest, rifle, turn);
+    }
 
-        // Rotate the chest, both arms and the rifle together to preserve the two-handed grip.
+    private static void TurnRifleSubtree(PoseScratch scratch, Span<Matrix4x4> skin, int root, int secondRoot,
+        Quaternion rotation, int thirdRoot = -1, Vector3? pivotOverride = null)
+    {
+        var rig = scratch.Rig;
+        var pivot = pivotOverride ?? scratch.DerivedPosition[root];
         for (int bone = 0; bone < rig.BoneCount; bone++)
         {
             int parent = bone;
-            while (parent >= 0 && parent != chest && parent != rifle) parent = rig.Parent[parent];
+            while (parent >= 0 && parent != root && parent != secondRoot && parent != thirdRoot) parent = rig.Parent[parent];
             if (parent < 0) continue;
-            scratch.DerivedPosition[bone] = pivot + Vector3.Transform(scratch.DerivedPosition[bone] - pivot, turn);
-            scratch.DerivedRotation[bone] = turn * scratch.DerivedRotation[bone];
+            scratch.DerivedPosition[bone] = pivot + Vector3.Transform(scratch.DerivedPosition[bone] - pivot, rotation);
+            scratch.DerivedRotation[bone] = rotation * scratch.DerivedRotation[bone];
             skin[bone] = scratch.Offset(bone);
         }
     }
 
     private static Quaternion AimCorrection(Vector3 bore, Vector3 muzzle, Vector3 pivot, Vector3 target)
     {
+        // Find the point on the unrotated bore ray at the same radius as the target.
+        // Rotating that point onto the target aligns the bore from the moved muzzle.
+        var offset = muzzle - pivot;
+        var destination = target - pivot;
+        float along = Vector3.Dot(offset, bore);
+        float reach = destination.LengthSquared() - (offset.LengthSquared() - along * along);
+        if (reach >= 0f)
+        {
+            float distance = MathF.Sqrt(reach) - along;
+            if (distance >= 0f && destination.LengthSquared() > 1e-4f)
+            {
+                var from = Vector3.Normalize(offset + distance * bore);
+                var to = Vector3.Normalize(destination);
+                float dot = Vector3.Dot(from, to);
+                if (dot > -0.9999f)
+                    return Quaternion.Normalize(new Quaternion(Vector3.Cross(from, to), 1f + dot));
+            }
+        }
+
         var turn = Quaternion.Identity;
         // Turning the chest moves the muzzle too. Refine the alignment from that new position.
         for (int iteration = 0; iteration < 3; iteration++)

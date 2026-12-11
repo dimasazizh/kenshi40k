@@ -21,10 +21,16 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
     // OrderGiver can clone the move while filtering recipients. A shared empty Points map survives that copy.
     private static readonly IReadOnlyDictionary<CharacterId, Vector3> CombatOrderMarker =
         new Dictionary<CharacterId, Vector3>();
+    private static readonly IReadOnlyDictionary<CharacterId, Vector3> RetreatOrderMarker =
+        new Dictionary<CharacterId, Vector3>();
 
     private readonly Dictionary<CharacterId, Reposition> moves = new();
     private readonly Dictionary<MoveOrder, MoveOrder?> ordinaryMoves = new(ReferenceEqualityComparer.Instance);
     private readonly List<CharacterId> ended = new();
+    private readonly HashSet<CharacterId> retreats = new();
+
+    internal static bool IsRetreating(World world, CharacterId id) =>
+        world.SystemOf<CombatMovement>()?.retreats.Contains(id) == true;
 
     private sealed class MoveGesture
     {
@@ -75,8 +81,6 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
         ref int legs, ref float legsShare)
     {
         BolterCarryAnimation.ClearDefaultArmSwing(__instance.Library, technique, lower, upper);
-        if (!cold.RangedCombatMode || cold.Fighter?.Crossbow is null) return;
-
         if (BolterCarryAnimation.CombatClip(cold) is { } clip &&
             __instance.Library.IndexOf(clip) is var gait && gait >= 0 &&
             (__instance.Rigs is null || __instance.Rigs.Plays(cold.Appearance!, clip)))
@@ -91,7 +95,8 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
             return;
         }
 
-        if (!stance.Combat || legsShare <= 0f || MathF.Abs(speed) < AnimationSystem.MovingSpeed) return;
+        if (!stance.Combat || !cold.RangedCombatMode || cold.Fighter?.Crossbow is null ||
+            legsShare <= 0f || MathF.Abs(speed) < AnimationSystem.MovingSpeed) return;
 
         // Use the travel gait during rifle movement. Keep the existing strafe and upper-body layers.
         upper.Clear(); // PickGait already copied any upper clips to the combined list.
@@ -133,8 +138,11 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
         }
 
         // Held-right steering reissues Move each tick. Those updates inherit the click's mode.
-        if (!gesture.KeepCombat) return true;
-        __instance.Say(new MoveOrder([], target) { Tick = world.Tick, Points = CombatOrderMarker });
+        __instance.Say(new MoveOrder([], target)
+        {
+            Tick = world.Tick,
+            Points = gesture.KeepCombat ? CombatOrderMarker : RetreatOrderMarker
+        });
         return false;
     }
 
@@ -144,9 +152,21 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
 
         var table = world.Characters;
         var selection = order.Characters.Count > 0 ? order.Characters : world.Player.Selection.ToArray();
-        if (!ReferenceEquals(order.Points, CombatOrderMarker) || world.SystemOf<CombatSystem>() is not { } combat)
+        var combat = world.SystemOf<CombatSystem>();
+        if (!ReferenceEquals(order.Points, CombatOrderMarker) || combat is null)
         {
-            foreach (var id in selection) movement.Cancel(world, id);
+            bool retreat = ReferenceEquals(order.Points, RetreatOrderMarker);
+            foreach (var id in selection)
+            {
+                if (retreat && table.TryResolveNext(id, out int slot) &&
+                    table.Cold(slot) is { IsPlayer: true } cold &&
+                    cold.Fighter?.Crossbow?.Data.StringId == RifleItems.BolterId &&
+                    (movement.retreats.Contains(id) || cold.InCombat || (combat?.AttackerCount(world, slot) ?? 0) > 0))
+                    movement.retreats.Add(id);
+                else
+                    movement.retreats.Remove(id);
+                movement.Cancel(world, id);
+            }
             return true;
         }
 
@@ -156,6 +176,7 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
         var ordinary = new List<CharacterId>();
         foreach (var id in selection)
         {
+            movement.retreats.Remove(id);
             var state = combat.StateOf(id);
             var enemy = new CharacterId(state.TargetSlot, state.TargetGeneration);
             if (CanReposition(table, id, enemy, out int slot))
@@ -209,8 +230,11 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
 
     public void Schedule(World world)
     {
-        if (moves.Count == 0 || world.SystemOf<CombatSystem>() is not { } combat) return;
         var table = world.Characters;
+        if (retreats.Count > 0)
+            retreats.RemoveWhere(id => !table.TryResolveNext(id, out int slot) ||
+                table.Next[slot].Task != (byte)CharacterTask.GoTo);
+        if (moves.Count == 0 || world.SystemOf<CombatSystem>() is not { } combat) return;
         ended.Clear();
         foreach (var (id, move) in moves)
         {

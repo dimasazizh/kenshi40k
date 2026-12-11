@@ -58,6 +58,7 @@ jobs:
             'Bolter/kenshi40k-bolter.mesh', 'Bolter/kenshi40k-bolter.material', 'Bolter/kenshi40k-bolter-ammo.png',
             'Bolter/kenshi40k-bolter-icon.png',
             'Bolter/kenshi40k-bolter-carry-female.skeleton',
+            'Bolter/kenshi40k-fixed-rifle-female.skeleton', 'Bolter/kenshi40k-fixed-rifle-index.tsv',
             'Bolter/kenshi40k-bolter-tracer.material', 'Bolter/kenshi40k-bolter-tracer.png',
             'Bolter/kenshi40k-bolter-impact.pu',
             'Bolter/kenshi40k-bolter-dark.dds', 'Bolter/kenshi40k-bolter-gold.dds', 'Bolter/kenshi40k-bolter-steel.dds',

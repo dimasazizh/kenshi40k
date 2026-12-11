@@ -1,4 +1,6 @@
-# Kenshi40K
+# TAMA (弾)
+
+**Tactical Aiming and Marksmanship Adjustments**
 
 The Lasgun fires three shots per simulation second once aimed, with its own shot sound and a bright red tracer. Its invisible projectile travels at twice its original speed. Ammunition, targeting and line-of-fire checks still apply. While the Lasgun is equipped, effective Crossbows skill has a floor at the character's trained value. Stock crossbows use their normal cadence, reloads, skill penalties, bolt models, and sounds.
 
@@ -30,7 +32,7 @@ To regenerate the packaged assets from `references/lasgun`, run `py tools/conver
 To regenerate the Lasgun V2 mesh and texture, run `py tools/convert_lasgun_v2.py` with Pillow installed.
 To regenerate the Bolter and Stillpiercer meshes and textures, run `py tools/convert_rifles.py` with Pillow and a `tar` that can read RAR archives.
 
-## How to Build
+### How to Build Auto
 Run in powershell from root folder:  
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Deploy
 
@@ -38,7 +40,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\build.ps1 -Deplo
 
 The Melta Gun fires seven heat pulses per trigger pull, with one straight ahead and six spread around it. It produces a short orange flame cone instead of a tracer. A Melta Fuel Canister provides eight bursts. Give a character both items from the debug catalog to test spread, fuel use, and close-range damage. Run `py tools/convert_meltagun.py` with Pillow to regenerate its mesh and base-color texture.
 
-### Credits
+## Credits
 Lasgun - "Lasgun" (https://skfb.ly/6VCDq) by D3 is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  
 Bolter - "bolter sketchfab" (https://skfb.ly/6WGPE) by kevin lauretta is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  
 Stillpiercer - "Stillpiercer" (https://skfb.ly/6xRIV) by Artem Goyko is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).  

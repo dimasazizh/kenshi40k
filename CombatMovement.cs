@@ -76,6 +76,16 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
         if (!stance.Combat || legsShare <= 0 || MathF.Abs(speed) < AnimationSystem.MovingSpeed ||
             !cold.RangedCombatMode || cold.Fighter?.Crossbow is null) return;
 
+        if (BolterCarryAnimation.IsAdvancing(cold) &&
+            __instance.Library.IndexOf(BolterCarryAnimation.AimWalk) is var walk && walk >= 0 &&
+            (__instance.Rigs is null || __instance.Rigs.Plays(cold.Appearance!, BolterCarryAnimation.AimWalk)))
+        {
+            lower.RemoveRange(0, legs);
+            lower.Insert(0, (walk, legsShare));
+            legs = 1;
+            return;
+        }
+
         // Use the travel gait during rifle movement. Keep the existing strafe and upper-body layers.
         upper.Clear(); // PickGait already copied any upper clips to the combined list.
         var walking = stance with { Combat = false, Right = HandHold.Empty };

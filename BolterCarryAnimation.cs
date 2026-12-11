@@ -24,6 +24,7 @@ internal static class BolterCarryAnimation
     private const string FixedRifleSkeleton = "Bolter/kenshi40k-fixed-rifle-female.skeleton";
     private const string FixedRifleIndex = "Bolter/kenshi40k-fixed-rifle-index.tsv";
     private const string IdleClip = "k40k_stand_idle_loop";
+    internal const string AimWalk = "k40k_walk_loop_f";
     private static readonly string[] Directions = ["f", "fr", "rr", "br", "b", "bl", "ll", "fl"];
     private static readonly ConditionalWeakTable<CharacterCold, TravelState> TravelStates = new();
     private static IReadOnlyDictionary<string, float> fixedRifleTimes = new Dictionary<string, float>();
@@ -36,6 +37,9 @@ internal static class BolterCarryAnimation
         public long IdleStart;
         public double RunPhase;
     }
+
+    private static readonly ConditionalWeakTable<CharacterCold, object> Advancing = new();
+    internal static bool IsAdvancing(CharacterCold cold) => Advancing.TryGetValue(cold, out _);
 
     public static void Register(ModDataContext data)
     {
@@ -72,6 +76,11 @@ internal static class BolterCarryAnimation
 
         var file = data.Add("15-Kenshi40K.mod", FcsRecordType.AnimationFile, "Kenshi40K FixedRifle");
         file.Filenames["female animation"] = FixedRifleSkeleton;
+        var walk = data.Add("16-Kenshi40K.mod", FcsRecordType.Animation, AimWalk);
+        walk.Ints["category"] = AnimationLibrary.RangedCategory;
+        walk.Strings["layer"] = "lower";
+        walk.Strings["anim name"] = AimWalk;
+        walk.Bools["loop"] = true;
         var times = new Dictionary<string, float>(StringComparer.Ordinal);
         foreach (string line in File.ReadLines(indexPath).Skip(1))
         {
@@ -152,6 +161,14 @@ internal static class BolterCarryAnimation
         CharacterCold cold, ref CombatView __result)
     {
         ref readonly var hot = ref world.Characters.Next[id.Slot];
+        var motion = new Vector2(hot.Velocity.X, hot.Velocity.Z);
+        var forward = new Vector2(MathF.Sin(hot.Yaw), MathF.Cos(hot.Yaw));
+        if (cold.RangedCombatMode && cold.Fighter?.Crossbow?.Data.StringId == RifleItems.BolterId &&
+            CanUseCarry(cold) && !cold.Crouched && (CharacterTask)hot.Task == CharacterTask.Attack &&
+            __result.StumbleClip < 0 && Vector2.Dot(motion, forward) > 0.7071f * motion.Length())
+            Advancing.GetValue(cold, static _ => new object());
+        else
+            Advancing.Remove(cold);
         if (fixedRifleTimes.Count > 0 && cold.Fighter?.Crossbow?.Data.StringId == RifleItems.BolterId)
         {
             if (__result.StumbleClip < 0 && CanUseFixedRifle(cold, hot))

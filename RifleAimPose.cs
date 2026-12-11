@@ -29,7 +29,7 @@ public sealed partial class LasgunMod
     {
         var table = world.Characters;
         ref var next = ref table.Next[i];
-        if (BolterCarryAnimation.IsLowReadyTravel(cold, next))
+        if (BolterCarryAnimation.IsLowReadyTravel(world, table.IdOf(i), cold, next))
         {
             ClearRifleAim(table.IdOf(i));
             return;

@@ -5,6 +5,7 @@ using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Combat;
 using Meitou.Modding;
 using Meitou.Simulation;
+using Meitou.Simulation.Combat;
 using Meitou.Simulation.Movement;
 using Meitou.Simulation.Player;
 
@@ -28,6 +29,9 @@ internal static class BolterCarryAnimation
         animation.Ints["category"] = AnimationLibrary.RangedCategory;
         animation.Strings["layer"] = "upper";
         animation.Strings["anim name"] = "kenshi40k_bolter_lowready_female";
+        animation.Bools["loop"] = true;
+        animation.Bools["override L arm"] = true;
+        animation.Bools["override R arm"] = true;
 
         foreach (var race in data.Data.OfType(FcsRecordType.Race))
         {
@@ -51,7 +55,7 @@ internal static class BolterCarryAnimation
         RifleItems.StillpiercerId or RifleItems.MeltaGunId;
 
     internal static bool RifleInHands(CharacterCold cold) =>
-        cold.DrawnWeapon == HandHold.OfCategory((int)WeaponCategory.Bow).Weapon;
+        HandHold.OfDrawn(cold.DrawnWeapon).Weapon == HandHold.OfCategory((int)WeaponCategory.Bow).Weapon;
 
     private static bool CanUseCarry(CharacterCold cold) =>
         HasModRifle(cold) && cold.Appearance is { Female: true } look && HasFemaleHumanMesh(look.BodyMesh) &&
@@ -65,10 +69,20 @@ internal static class BolterCarryAnimation
         cold.IsPlayer && (cold.Orders & CharacterOrders.Ranged) != 0 && IsTravelTask(hot) &&
         new Vector2(hot.Velocity.X, hot.Velocity.Z).LengthSquared() > 0.25f && CanUseCarry(cold);
 
-    internal static bool IsLowReadyTravel(CharacterCold cold, in CharacterHot hot) =>
-        TravelWithRifle(cold, hot) ||
-        (RifleInHands(cold) && (!cold.InCombat || IsTravelTask(hot)) &&
-            new Vector2(hot.Velocity.X, hot.Velocity.Z).LengthSquared() > 0.25f && CanUseCarry(cold));
+    internal static bool IsLowReadyTravel(World world, CharacterId id, CharacterCold cold, in CharacterHot hot)
+    {
+        if (TravelWithRifle(cold, hot)) return true;
+        if ((!RifleInHands(cold) && !cold.RangedCombatMode) ||
+            new Vector2(hot.Velocity.X, hot.Velocity.Z).LengthSquared() <= 0.25f || !CanUseCarry(cold))
+            return false;
+
+        // Combat mode and the last ranged pose can outlive the target.
+        if (!cold.InCombat || world.SystemOf<CombatSystem>() is not { } combat) return true;
+        var state = combat.StateOf(id);
+        var target = new CharacterId(state.TargetSlot, state.TargetGeneration);
+        return !world.Characters.TryResolveNext(target, out int slot) ||
+            world.Characters.Cold(slot)?.Medical is { Incapacitated: true };
+    }
 
     private static void ShowTravelRifle(World __instance, CharacterSnapshot s, int i)
     {
@@ -94,7 +108,7 @@ internal static class BolterCarryAnimation
 
         bool drawn = RifleInHands(cold);
         // Move and follow orders can take over while the previous combat pose is still active.
-        if (IsLowReadyTravel(cold, hot))
+        if (IsLowReadyTravel(world, id, cold, hot))
         {
             // Repose applies procedural aiming after the animation layers have been sampled.
             LasgunMod.ClearRifleAim(id);

@@ -52,7 +52,8 @@ public sealed partial class LasgunMod
             return;
 
         var id = new CharacterId(i, n.Generation);
-        if (combat.RangedPoseOf(id, world.Tick, world.TickSeconds) is not { Pose: RangedPose.Aim or RangedPose.Shot })
+        if (!BolterCarryAnimation.IsAttackingWithRifle(cold, n) &&
+            combat.RangedPoseOf(id, world.Tick, world.TickSeconds) is not { Pose: RangedPose.Aim or RangedPose.Shot })
             return;
 
         var state = combat.StateOf(id);

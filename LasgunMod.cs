@@ -15,12 +15,9 @@ namespace Kenshi40K;
 public sealed partial class LasgunMod : IMod, IModDataPhase
 {
     private const float ShotsPerSecond = 3f;
-    private const string ShotSound = "Lasgun/lasgun-shot.wav";
-    private const string MeltaShotSound = "MeltaGun/kenshi40k-meltagun-shot.wav";
     private const string MuzzleFlash = "Kenshi40K_LasgunMuzzleFlash";
     // Measured from the packaged mesh in the crossbow hand attachment's local coordinates.
     private static readonly Vector3 MuzzleOffset = new(-1.75f, 8.2f, 0f);
-    private static ModContext? audioContext;
     private static readonly ConcurrentQueue<VisualShot> PendingShots = new();
     private static readonly ConcurrentQueue<VisualImpact> PendingImpacts = new();
 
@@ -115,7 +112,7 @@ public sealed partial class LasgunMod : IMod, IModDataPhase
     public void Initialize(ModContext context)
     {
         WeaponIcons.Install(context);
-        audioContext = context;
+        WeaponSounds.Install(context);
         context.Harmony.Patch(
             AccessTools.Method(typeof(CombatSystem), "ApplyFire"),
             transpiler: new HarmonyMethod(typeof(LasgunMod), nameof(TrackRifleProjectile)));
@@ -128,12 +125,6 @@ public sealed partial class LasgunMod : IMod, IModDataPhase
         context.Harmony.Patch(
             AccessTools.Method(typeof(CharacterAppearance), "AddCrossbow"),
             postfix: new HarmonyMethod(typeof(LasgunMod), nameof(PlaceStowedRifle)));
-        var combatSound = AccessTools.Method(typeof(CombatSystem), "Sound");
-        if (combatSound is not null)
-        {
-            context.Harmony.Patch(combatSound,
-                prefix: new HarmonyMethod(typeof(LasgunMod), nameof(ReplaceLaserRifleSound)));
-        }
         InstallRangedCombat(context);
         ForcedRangedMode.Install(context);
         CombatMovement.Install(context);
@@ -337,19 +328,5 @@ public sealed partial class LasgunMod : IMod, IModDataPhase
         var shooter = new CharacterId(projectile.Shooter, projectile.ShooterGeneration);
         PendingImpacts.Enqueue(new VisualImpact(projectile.Id, shooter, point, feet, half));
         while (PendingImpacts.Count > 256) PendingImpacts.TryDequeue(out _);
-    }
-
-    private static bool ReplaceLaserRifleSound(World __0, SoundKind __1, int __2, Vector3 __4)
-    {
-        if (__1 != SoundKind.Shot) return true;
-
-        var weaponId = __0.Characters.Cold(__2)?.Fighter?.Crossbow?.Data.StringId;
-        string? sound = weaponId switch
-        {
-            RifleItems.MeltaGunId => MeltaShotSound,
-            RifleItems.StillpiercerId => ShotSound,
-            _ => IsLasgunId(weaponId) ? ShotSound : null
-        };
-        return sound is null || audioContext?.PostSound(sound, EffectAnchor.At(__4)) != true;
     }
 }

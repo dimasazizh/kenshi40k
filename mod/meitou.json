@@ -3,6 +3,6 @@
   "version": "0.2.0",
   "apiVersion": 6,
   "gameVersion": ">=0.27.0 <0.28.0",
-  "assemblies": ["Kenshi40K.dll"],
+  "assemblies": ["TAMA.dll"],
   "entry": "Kenshi40K.LasgunMod"
 }

@@ -18,6 +18,10 @@ internal static class BolterCarryAnimation
     private const string FileId = "14-Kenshi40K.mod";
     private const string Skeleton = "Bolter/kenshi40k-bolter-carry-female.skeleton";
     internal const string ClipName = "kenshi40k_bolter_lowready_female";
+    internal static bool IsAimClip(string name) => name is "aimshoot" or "tama_aim_moving";
+    private const string StandingLegsClip = "tama_aim_legs_idle";
+    private const string StandingLegsId = "27-Kenshi40K.mod";
+    private const string CombatLayersFileId = "26-Kenshi40K.mod";
     private const string CombatAimId = "25-Kenshi40K.mod";
     private const string CombatCarryId = "24-Kenshi40K.mod";
     internal const string CombatCarryClip = "k40k_stand_idle_loop";
@@ -25,20 +29,25 @@ internal static class BolterCarryAnimation
     internal static bool IsCarryClip(string name) => name is ClipName or CombatCarryClip;
     private const double LoopSeconds = 74.0 / 30.0;
     private const string FixedRifleSkeleton = "Bolter/kenshi40k-fixed-rifle-female.skeleton";
-    private static readonly string[] CombatClips =
-    [
-        "k40k_run_loop_f", "k40k_run_loop_fr", "k40k_run_loop_rr", "k40k_run_loop_br",
-        "k40k_run_loop_b", "k40k_run_loop_bl", "k40k_run_loop_ll", "k40k_run_loop_fl"
-    ];
+    private const string MaleFixedRifleSkeleton = "Bolter/kenshi40k-fixed-rifle-male.skeleton";
+    private static readonly string[] Directions = ["f", "fr", "rr", "br", "b", "bl", "ll", "fl"];
+    private static readonly string[][] CombatClips = new[] { "run", "walk", "crouch", "sprint" }
+        .Select(mode => Directions.Select(direction => $"tama_{mode}_loop_{direction}").ToArray()).ToArray();
     private const string FixedRifleFileId = "15-Kenshi40K.mod";
+    private enum GaitMode { Run, Walk, Crouch, Sprint }
+
     private sealed class CombatGait
     {
-        public string? Clip;
+        public int Direction = -1;
+        public GaitMode Mode;
+        public float Speed;
     }
 
     private static readonly ConditionalWeakTable<CharacterCold, CombatGait> CombatGaits = new();
     internal static string? CombatClip(CharacterCold cold) =>
-        CombatGaits.TryGetValue(cold, out var gait) ? gait.Clip : null;
+        CombatGaits.TryGetValue(cold, out var gait)
+            ? gait.Direction < 0 ? StandingLegsClip : CombatClips[(int)gait.Mode][gait.Direction]
+            : null;
 
     public static void Register(ModDataContext data)
     {
@@ -58,12 +67,17 @@ internal static class BolterCarryAnimation
 
         foreach (var race in data.Data.OfType(FcsRecordType.Race))
         {
-            if (HasFemaleHumanMesh(race.GetPath("female mesh")))
+            bool femaleHuman = HasHumanMesh(race.GetPath("female mesh"), true);
+            bool maleHuman = HasHumanMesh(race.GetPath("male mesh"), false);
+            if (!femaleHuman && !(hasCombatGaits && maleHuman)) continue;
+            var edit = data.Edit(race.StringId);
+            edit.References["animation files"] = [];
+            if (femaleHuman)
+                edit.References["animation files"].Add(new(FileId, 0, 0, 0));
+            if (hasCombatGaits)
             {
-                var edit = data.Edit(race.StringId);
-                edit.References["animation files"] = [new(FileId, 0, 0, 0)];
-                if (hasCombatGaits)
-                    edit.References["animation files"].Add(new(FixedRifleFileId, 0, 0, 0));
+                edit.References["animation files"].Add(new(CombatLayersFileId, 0, 0, 0));
+                if (femaleHuman) edit.References["animation files"].Add(new(FixedRifleFileId, 0, 0, 0));
             }
         }
     }
@@ -74,6 +88,9 @@ internal static class BolterCarryAnimation
 
         var file = data.Add(FixedRifleFileId, FcsRecordType.AnimationFile, "Kenshi40K FixedRifle");
         file.Filenames["female animation"] = FixedRifleSkeleton;
+        var layers = data.Add(CombatLayersFileId, FcsRecordType.AnimationFile, "TAMA rifle combat layers");
+        layers.Filenames["male animation"] = MaleFixedRifleSkeleton;
+        layers.Filenames["female animation"] = "Bolter/tama-combat-female.skeleton";
         var carry = data.Add(CombatCarryId, FcsRecordType.Animation, "Kenshi40K Bolter Combat Low Ready");
         carry.Ints["category"] = AnimationLibrary.RangedCategory;
         carry.Strings["layer"] = "upper";
@@ -81,33 +98,39 @@ internal static class BolterCarryAnimation
         carry.Bools["loop"] = true;
         carry.Bools["override L arm"] = true;
         carry.Bools["override R arm"] = true;
-        var aim = data.Add(CombatAimId, FcsRecordType.Animation, "Kenshi40K Bolter Combat Aim");
-        aim.Ints["category"] = AnimationLibrary.RangedCategory;
-        aim.Strings["layer"] = "upper";
-        aim.Strings["anim name"] = data.Data.OfType(FcsRecordType.Animation)
-            .FirstOrDefault(record => record.BaseName == AnimationLibrary.RangedAimRecord)
-            ?.GetString("anim name") ?? AnimationLibrary.RangedAimRecord;
-        aim.Bools["override L arm"] = true;
-        aim.Bools["override R arm"] = true;
-        for (int i = 0; i < CombatClips.Length; i++)
+        RegisterAim(data, CombatAimId, "tama_aim_moving", "upper");
+        var idle = data.Add(StandingLegsId, FcsRecordType.Animation, StandingLegsClip);
+        idle.Ints["category"] = AnimationLibrary.RangedCategory;
+        idle.Strings["anim name"] = StandingLegsClip;
+        idle.Strings["layer"] = "lower";
+        for (int mode = 0; mode < CombatClips.Length; mode++)
+        for (int i = 0; i < Directions.Length; i++)
         {
-            string clip = CombatClips[i];
-            var animation = data.Add($"{16 + i}-Kenshi40K.mod", FcsRecordType.Animation, clip);
+            if (mode == 3 && i is not (0 or 1 or 7)) continue;
+            string clip = CombatClips[mode][i];
+            int number = mode == 0 ? 16 + i : 28 + (mode - 1) * Directions.Length + i;
+            var animation = data.Add($"{number}-Kenshi40K.mod", FcsRecordType.Animation, clip);
             animation.Ints["category"] = AnimationLibrary.RangedCategory;
             animation.Strings["layer"] = "lower";
             animation.Strings["anim name"] = clip;
             animation.Bools["loop"] = true;
-            animation.Floats["play speed"] = 1f;
-            if (i == 0)
-            {
-                // The 74-frame clip contains four full strides, each covering about 23 units.
-                const float forwardLoopDistance = 4f * 23f;
-                animation.Bools["synchs"] = true;
-                animation.Floats["move speed"] = forwardLoopDistance / (74f / 30f);
-                animation.Floats["play speed"] = 1f / forwardLoopDistance;
-            }
+            animation.Bools["synchs"] = true;
+            float loopDistance = mode switch { 1 => 64f, 2 => 48f, 3 => 112f, _ => 92f };
+            // Nonzero move speed opts into Meitou's normalized, distance-driven stride phase.
+            animation.Floats["move speed"] = 1f;
+            animation.Floats["play speed"] = 1f / loopDistance;
         }
         return true;
+    }
+
+    private static void RegisterAim(ModDataContext data, string id, string clip, string layer)
+    {
+        var aim = data.Add(id, FcsRecordType.Animation, clip);
+        aim.Ints["category"] = AnimationLibrary.RangedCategory;
+        aim.Strings["anim name"] = clip;
+        aim.Strings["layer"] = layer;
+        aim.Bools["override L arm"] = true;
+        aim.Bools["override R arm"] = true;
     }
 
     public static void Install(ModContext context)
@@ -115,6 +138,10 @@ internal static class BolterCarryAnimation
         context.Harmony.Patch(
             AccessTools.Method(typeof(AnimationSystem), "ViewOf"),
             postfix: new HarmonyMethod(typeof(BolterCarryAnimation), nameof(ChooseCarry)));
+        context.Harmony.Patch(AccessTools.Method(typeof(AnimationSystem), "AddArmOverlay"),
+            prefix: new HarmonyMethod(typeof(BolterCarryAnimation), nameof(KeepHandsOnAimedRifle)));
+        context.Harmony.Patch(AccessTools.Method(typeof(AnimationSystem), nameof(AnimationSystem.Update)),
+            prefix: new HarmonyMethod(typeof(BolterCarryAnimation), nameof(UseDirectionalSpeed)));
         context.Harmony.Patch(
             AccessTools.Method(typeof(World), "FillIdentity"),
             postfix: new HarmonyMethod(typeof(BolterCarryAnimation), nameof(ShowTravelRifle)));
@@ -128,7 +155,10 @@ internal static class BolterCarryAnimation
         cold.DrawnWeapon == HandHold.OfCategory((int)WeaponCategory.Bow).Weapon;
 
     private static bool CanUseCarry(CharacterCold cold) =>
-        HasModRifle(cold) && cold.Appearance is { Female: true } look && HasFemaleHumanMesh(look.BodyMesh) &&
+        cold.Appearance is { Female: true } && CanUseRifleGaits(cold);
+
+    private static bool CanUseRifleGaits(CharacterCold cold) =>
+        HasModRifle(cold) && cold.Appearance is { } look && HasHumanMesh(look.BodyMesh, look.Female) &&
         cold.CarriedBy.IsNone && cold.Carrying.IsNone && cold.Aboard is null && cold.WaterState != 3 &&
         cold.Medical is not ({ Incapacitated: true } or { Prone: true });
 
@@ -163,8 +193,8 @@ internal static class BolterCarryAnimation
         s.RangedDrawn = true;
     }
 
-    private static bool HasFemaleHumanMesh(string path) =>
-        Path.GetFileName(path.Replace('\\', '/')).Equals("human_female.mesh", StringComparison.OrdinalIgnoreCase);
+    private static bool HasHumanMesh(string path, bool female) =>
+        Path.GetFileName(path.Replace('\\', '/')).Equals(female ? "human_female.mesh" : "human_male.mesh", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsBolterRetreat(World world, CharacterId id, CharacterCold cold, in CharacterHot hot) =>
         hot.Task == (byte)CharacterTask.GoTo && !cold.Crouched &&
@@ -177,47 +207,87 @@ internal static class BolterCarryAnimation
         new Vector2(hot.Velocity.X, hot.Velocity.Z).LengthSquared() >=
         AnimationSystem.MovingSpeed * AnimationSystem.MovingSpeed;
 
-    private static void ChooseCarry(AnimationSystem __instance, World world, CharacterId id,
-        CharacterCold cold, ref CombatView __result)
+    internal static bool IsAttackingWithRifle(CharacterCold cold, in CharacterHot hot) =>
+        hot.Task == (byte)CharacterTask.Attack && HasModRifle(cold) && RifleInHands(cold) &&
+        cold.CarriedBy.IsNone && cold.Aboard is null && cold.WaterState != 3 &&
+        cold.Medical is not ({ Incapacitated: true } or { Prone: true });
+
+    private static bool KeepHandsOnAimedRifle(AnimationSystem __instance, CharacterCold cold,
+        List<(int Index, float Weight)> wanted)
     {
-        ref readonly var hot = ref world.Characters.Next[id.Slot];
-        var motion = new Vector2(hot.Velocity.X, hot.Velocity.Z);
-        var forward = new Vector2(MathF.Sin(hot.Yaw), MathF.Cos(hot.Yaw));
-        float ahead = Vector2.Dot(motion, forward);
-        float side = Vector2.Dot(motion, new Vector2(forward.Y, -forward.X));
-        bool bolterMoving = IsBolterMovingWithRifle(cold, hot);
-        bool bolterEngaged = cold.Fighter?.Crossbow?.Data.StringId == RifleItems.BolterId &&
-            RifleInHands(cold) && CanUseCarry(cold) && (CharacterTask)hot.Task == CharacterTask.Attack &&
-            __result.StumbleClip < 0;
+        if (!RifleInHands(cold) || !cold.Carrying.IsNone) return true;
+
+        // AddArmOverlay runs after the technique is appended and can override its hands with a pain hold.
+        foreach (var (index, weight) in wanted)
+            if (weight > 0 && __instance.Library.Definitions[index].Id == CombatAimId) return false;
+        return true;
+    }
+
+    private static void UseDirectionalSpeed(CharacterCold cold, ref float speed)
+    {
+        if (CombatGaits.TryGetValue(cold, out var gait)) speed = gait.Speed;
+    }
+
+    private static void ChooseCarry(AnimationSystem __instance, World world, CharacterId id,
+        CharacterCold cold, float tickSeconds, ref CombatView __result)
+    {
+        var table = world.Characters;
+        ref readonly var hot = ref table.Next[id.Slot];
         var combat = world.SystemOf<CombatSystem>();
-        var pose = bolterEngaged || bolterMoving ? combat?.RangedPoseOf(id, world.Tick, world.TickSeconds) : null;
-        if (bolterEngaged && combat is not null)
+        if (IsAttackingWithRifle(cold, hot) && combat is not null)
         {
             var state = combat.StateOf(id);
-            var target = new CharacterId(state.TargetSlot, state.TargetGeneration);
-            if (world.Characters.TryResolveNext(target, out int slot) &&
-                world.Characters.Cold(slot)?.Medical is { Incapacitated: false })
+            if (__result.StumbleClip >= 0 && world.Tick < state.StunUntil)
             {
-                if (bolterMoving)
+                CombatGaits.Remove(cold);
+                return;
+            }
+            var target = new CharacterId(state.TargetSlot, state.TargetGeneration);
+            if (state.Ranged && table.TryResolveNext(target, out int slot) && table.Cold(slot)?.Medical is { Incapacitated: false })
+            {
+                var step = hot.Position - table.Previous[id.Slot].Position;
+                var travel = new Vector2(step.X, step.Z);
+                float speed = tickSeconds > 0 ? travel.Length() / tickSeconds : 0f;
+                // Contact pushes move the body even when the shooter is standing still.
+                speed = MathF.Min(speed, new Vector2(hot.Velocity.X, hot.Velocity.Z).Length());
+                int aim = __instance.Library.IndexOfRecord(CombatAimId);
+                if (aim >= 0 && (__instance.Rigs is null || cold.Appearance is { } look &&
+                    __instance.Rigs.Plays(look, __instance.Library.Definitions[aim].Name)))
                 {
-                    int direction = (int)MathF.Round(MathF.Atan2(side, ahead) / (MathF.PI / 4f));
-                    int octant = (direction + CombatClips.Length) % CombatClips.Length;
-                    CombatGaits.GetValue(cold, static _ => new CombatGait()).Clip = CombatClips[octant];
+                    LasgunMod.SetRifleAim(world, id, slot, cold);
+                    var firingPose = combat.RangedPoseOf(id, world.Tick, world.TickSeconds);
+                    float progress = firingPose is { Pose: RangedPose.Shot } shot ? 0.5f + 0.5f * shot.Progress : 0.5f;
+                    __result = __result with { Technique = aim, Progress = progress, PlayRate = 1f, StumbleClip = -1 };
+                }
+
+                if (CanUseRifleGaits(cold))
+                {
+                    float angle = MathF.Atan2(travel.X, travel.Y) - hot.Yaw;
+                    var gait = CombatGaits.GetValue(cold, static _ => new CombatGait());
+                    float threshold = gait.Direction < 0 ? 0.5f : 0.2f;
+                    if (speed < threshold)
+                    {
+                        gait.Direction = -1;
+                        gait.Speed = 0f;
+                        return;
+                    }
+                    const float sector = MathF.PI / 4f;
+                    // Keep the previous clip near sector boundaries as path steering fluctuates.
+                    if (gait.Direction < 0 || MathF.Abs(MathF.IEEERemainder(angle - gait.Direction * sector,
+                        2f * MathF.PI)) > sector * 0.6f)
+                        gait.Direction = ((int)MathF.Round(angle / sector) % 8 + 8) % 8;
+                    gait.Mode = cold.Crouched ? GaitMode.Crouch :
+                        speed <= hot.WalkSpeed + 1f ? GaitMode.Walk :
+                        speed >= hot.MaxSpeed * 0.9f && gait.Direction is (0 or 1 or 7) ? GaitMode.Sprint : GaitMode.Run;
+                    gait.Speed = speed;
                 }
                 else
                     CombatGaits.Remove(cold);
-
-                int upperAim = __instance.Library.IndexOfRecord(CombatAimId);
-                if (bolterMoving && upperAim >= 0 && pose is { Pose: RangedPose.Aim or RangedPose.Shot })
-                {
-                    LasgunMod.SetRifleAim(world, id, slot, cold);
-                    __result = __result with { Technique = upperAim, PlayRate = 1f };
-                }
-                else if (bolterMoving && pose is null)
-                    ApplyCarry(__instance, world, id, cold, true, ref __result);
                 return;
             }
         }
+        bool bolterMoving = IsBolterMovingWithRifle(cold, hot);
+        var pose = bolterMoving ? combat?.RangedPoseOf(id, world.Tick, world.TickSeconds) : null;
         CombatGaits.Remove(cold);
         bool retreat = IsBolterRetreat(world, id, cold, hot);
         bool bolterCarry = retreat || (bolterMoving && pose is null);

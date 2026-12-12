@@ -15,7 +15,7 @@ if ($Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
 }
 
 $release = Join-Path $PSScriptRoot "bin/Release/$Version"
-$mod = Join-Path $release 'Kenshi40K'
+$mod = Join-Path $release 'TAMA'
 $project = Join-Path $PSScriptRoot 'Kenshi40K.csproj'
 dotnet build $project --configuration Release --output $mod --nologo "-p:Version=$Version"
 if ($LASTEXITCODE -ne 0) {
@@ -28,15 +28,15 @@ $manifest.version = $Version
 Write-Host "Mod folder: $mod"
 
 if ($Deploy) {
-    $destination = 'C:\Portable\Kenshi\mods\Kenshi40K'
+    $destination = 'D:\SteamRIP\Kenshi\mods\TAMA'
     New-Item -ItemType Directory -Path $destination -Force | Out-Null
     $assets = Get-ChildItem -LiteralPath $mod |
-        Where-Object { $_.Name -notin 'Kenshi40K.dll', 'Kenshi40K.pdb', 'Kenshi40K.deps.json' }
+        Where-Object { $_.Name -notin 'TAMA.dll', 'TAMA.pdb', 'TAMA.deps.json' }
     foreach ($asset in $assets) {
         Copy-Item -LiteralPath $asset.FullName -Destination $destination -Recurse -Force
     }
-    $dll = Join-Path $mod 'Kenshi40K.dll'
-    $installedDll = Join-Path $destination 'Kenshi40K.dll'
+    $dll = Join-Path $mod 'TAMA.dll'
+    $installedDll = Join-Path $destination 'TAMA.dll'
     Copy-Item -LiteralPath $dll -Destination $installedDll -Force
     if ((Get-FileHash -LiteralPath $dll).Hash -ne (Get-FileHash -LiteralPath $installedDll).Hash) {
         throw 'The deployed DLL does not match the local build.'
@@ -45,7 +45,7 @@ if ($Deploy) {
 }
 
 if ($Zip) {
-    $archive = Join-Path $release "Kenshi40K-$Version.zip"
+    $archive = Join-Path $release "TAMA-$Version.zip"
     Compress-Archive -LiteralPath $mod -DestinationPath $archive -CompressionLevel Optimal -Force
     Write-Host "ZIP: $archive"
 }

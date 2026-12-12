@@ -24,13 +24,15 @@ The Melta Gun fires seven heat pulses per trigger pull, with one straight ahead 
 
 ## Build and install
 
-To build on GitHub, open **Actions → Build Kenshi40K → Run workflow**. Leave the version blank to use `mod/meitou.json`, or enter a three-part version for the package. Download `Kenshi40K-<version>.zip` from the run's **Artifacts** section and extract its `Kenshi40K` folder into Kenshi's `mods` folder.
+When upgrading from Kenshi40K, disable the old `Kenshi40K.mod` entry and enable `TAMA.mod` in Meitou Launcher. TAMA uses the same Meitou mod ID and item IDs.
+
+To build on GitHub, open **Actions → Build TAMA → Run workflow**. Leave the version blank to use `mod/meitou.json`, or enter a three-part version for the package. Download `TAMA-<version>.zip` from the run's **Artifacts** section and extract its `TAMA` folder into Kenshi's `mods` folder.
 
 ### Local build
 
 1. With the .NET 11 SDK, run `dotnet build -c Release`. The project uses the MeitouClient 0.27.0 reference package.
-2. Create a folder named `Kenshi40K` inside Kenshi's `mods` folder. Copy `Kenshi40K.dll` and the contents of the repository's `mod` folder into it, preserving each weapon's asset folder. The FCS data file lets the launcher recognize the code mod, which registers the items at startup.
-3. Enable Kenshi40K in Meitou Launcher and launch MeitouClient 0.27.0.
+2. Create a folder named `TAMA` inside Kenshi's `mods` folder. Copy `Kenshi40K.dll` and the contents of the repository's `mod` folder into it, preserving each weapon's asset folder. The FCS data file lets the launcher recognize the code mod, which registers the items at startup.
+3. Enable TAMA in Meitou Launcher and launch MeitouClient 0.27.0.
 
 For a smoke test, equip a stock crossbow and its normal bolts, enable Ranged, and attack a target at medium range at normal game speed. Check the cadence with a clear line of fire and verify that running out of bolts stops fire. Compare the effective Crossbows skill with and without gear that penalizes it.
 
@@ -45,7 +47,7 @@ To regenerate the Bolter and Stillpiercer meshes and textures, run `py tools/con
 2. Find `$destination.`
 2. Replace `kenshi install folder` with your Kenshi installation full path in 
 ```powershell
-$destination = 'kenshi install folder\mods\Kenshi40K'
+$destination = 'kenshi install folder\mods\TAMA'
 ```
 3. Run in powershell from root folder
    - __Auto deploy to Kenshi Mod folder__:

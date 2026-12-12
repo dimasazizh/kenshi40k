@@ -1,4 +1,4 @@
-name: Build Kenshi40K
+name: Build TAMA
 
 on:
   workflow_dispatch:
@@ -24,7 +24,7 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
-      - name: Build and package Kenshi40K
+      - name: Build and package TAMA
         id: package
         shell: pwsh
         env:
@@ -40,13 +40,17 @@ jobs:
 
           $output = Join-Path $env:RUNNER_TEMP 'kenshi40k-build'
           dotnet build 'Kenshi40K.csproj' --configuration Release --output $output --nologo "-p:Version=$version"
-          if ($LASTEXITCODE -ne 0) { throw 'Kenshi40K compilation failed.' }
+          if ($LASTEXITCODE -ne 0) { throw 'TAMA compilation failed.' }
 
-          $stage = Join-Path $env:RUNNER_TEMP 'kenshi40k-package/Kenshi40K'
+          $stage = Join-Path $env:RUNNER_TEMP 'tama-package/TAMA'
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
           $files = @(
-            'Kenshi40K.dll', 'Kenshi40K.mod', 'meitou.json',
-            'Lasgun/lasgun-shot.wav',
+            'TAMA.dll', 'TAMA.mod', 'meitou.json',
+            'Lasgun/lasgun-shot.wav', 'Lasgun/LasgunFire02.wav',
+            'LasgunV2/LasgunV2Fire01.wav', 'LasgunV2/LasgunV2Fire02.wav',
+            'Bolter/BoltgunFire01.wav', 'Bolter/BoltgunFire02.wav',
+            'Stillpiercer/StillpiercerFire01.wav', 'Stillpiercer/StillpiercerFire02.wav',
+            'MeltaGun/MeltaFire02.wav',
             'Lasgun/kenshi40k-lasgun.mesh', 'Lasgun/kenshi40k-lasgun.material', 'Lasgun/kenshi40k-lasgun.dds',
             'Lasgun/kenshi40k-lasgun-icon.png', 'Lasgun/kenshi40k-power-cell.png', 'Lasgun/kenshi40k-overcharge-cell.png',
             'Lasgun/kenshi40k-lasgun-tracer.png',
@@ -57,8 +61,8 @@ jobs:
             'LasgunV2/kenshi40k-lasgun-v2.dds', 'LasgunV2/kenshi40k-lasgun-v2-icon.png',
             'Bolter/kenshi40k-bolter.mesh', 'Bolter/kenshi40k-bolter.material', 'Bolter/kenshi40k-bolter-ammo.png',
             'Bolter/kenshi40k-bolter-icon.png',
-            'Bolter/kenshi40k-bolter-carry-female.skeleton',
-            'Bolter/kenshi40k-fixed-rifle-female.skeleton', 'Bolter/kenshi40k-fixed-rifle-index.tsv',
+            'Bolter/kenshi40k-bolter-carry-female.skeleton', 'Bolter/tama-combat-female.skeleton',
+            'Bolter/kenshi40k-fixed-rifle-male.skeleton', 'Bolter/kenshi40k-fixed-rifle-female.skeleton', 'Bolter/kenshi40k-fixed-rifle-index.tsv',
             'Bolter/kenshi40k-bolter-tracer.material', 'Bolter/kenshi40k-bolter-tracer.png',
             'Bolter/kenshi40k-bolter-impact.pu',
             'Bolter/kenshi40k-bolter-dark.dds', 'Bolter/kenshi40k-bolter-gold.dds', 'Bolter/kenshi40k-bolter-steel.dds',
@@ -84,12 +88,12 @@ jobs:
 
           $manifest.version = $version
           $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $stage 'meitou.json') -Encoding utf8
-          $zipPath = Join-Path $env:RUNNER_TEMP "Kenshi40K-$version.zip"
+          $zipPath = Join-Path $env:RUNNER_TEMP "TAMA-$version.zip"
           Compress-Archive -LiteralPath $stage -DestinationPath $zipPath -CompressionLevel Optimal -Force
           $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
           try {
             foreach ($file in $files) {
-              $entry = $zip.GetEntry("Kenshi40K/$file")
+              $entry = $zip.GetEntry("TAMA/$file")
               if (!$entry -or $entry.Length -eq 0) { throw "The ZIP is missing $file or the file is empty." }
             }
           } finally {

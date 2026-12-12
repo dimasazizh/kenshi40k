@@ -79,10 +79,13 @@ public sealed partial class LasgunMod
         scratch.Pose(shape, layers, skin, overrides, pitch, unitMovement);
         if (!live.RangedDrawn || live.WeaponsHidden || overrides is not null || live.Anchor is not null) return;
 
+        float aimWeight = 0f;
         float carryWeight = 0f;
         float fittedWeight = 0f;
         foreach (var layer in layers)
         {
+            if (BolterCarryAnimation.IsAimClip(layer.Def.Clip.Name))
+                aimWeight += layer.Weight;
             if (BolterCarryAnimation.IsCarryClip(layer.Def.Clip.Name))
                 carryWeight += layer.Weight;
             if (layer.Def.Clip.Name == BolterCarryAnimation.CombatCarryClip)
@@ -92,7 +95,7 @@ public sealed partial class LasgunMod
         // CharacterFeed.DrawKey stores the world epoch in the top byte.
         long key = (live.Key & 0x00ff_ffff_ffff_ffffL) - 1;
         var id = new CharacterId((int)(key >> 32), unchecked((int)key));
-        bool aiming = RifleAims.TryGetValue(id, out var aim) && carryWeight < 1f;
+        bool aiming = RifleAims.TryGetValue(id, out var aim) && aimWeight > 0f && carryWeight < 1f;
         if (!aiming && carryWeight <= 0f) return;
 
         var rig = scratch.Rig;
@@ -133,8 +136,7 @@ public sealed partial class LasgunMod
         {
             var muzzle = scratch.TagTransform(rifle, Matrix4x4.CreateTranslation(aim.Muzzle)).Translation;
             var target = Vector3.Transform(aim.Point, modelFromWorld);
-            var correction = AimCorrection(bore, muzzle, pivot, target);
-            float blend = 1f - Math.Clamp(carryWeight, 0f, 1f);
+            float blend = Math.Clamp(aimWeight, 0f, 1f) * (1f - Math.Clamp(carryWeight, 0f, 1f));
             if (aim.IsBolter)
             {
                 // Rotate both arms around the shoulder line without bending the chest.
@@ -142,17 +144,14 @@ public sealed partial class LasgunMod
                     rig.Handle("Bip01 R Clavicle") is { } rightShoulder)
                 {
                     var shoulderPivot = (scratch.DerivedPosition[leftShoulder] + scratch.DerivedPosition[rightShoulder]) * 0.5f;
-                    var aimTurn = AimCorrection(bore, muzzle, shoulderPivot, target);
+                    var aimTurn = LimitedAimTurn(bore, muzzle, shoulderPivot, target, 35f, blend);
                     TurnRifleSubtree(scratch, skin, leftShoulder, rightShoulder,
-                        Quaternion.Slerp(Quaternion.Identity, aimTurn, blend), rifle, shoulderPivot);
+                        aimTurn, rifle, shoulderPivot);
                 }
             }
             else
             {
-                float angle = 2f * MathF.Acos(Math.Clamp(MathF.Abs(correction.W), 0f, 1f));
-                const float maxLean = 20f * MathF.PI / 180f;
-                blend *= Math.Min(1f, maxLean / Math.Max(angle, 0.001f));
-                turn = Quaternion.Slerp(Quaternion.Identity, correction, blend) * turn;
+                turn = LimitedAimTurn(bore, muzzle, pivot, target, 20f, blend) * turn;
             }
         }
 
@@ -176,48 +175,30 @@ public sealed partial class LasgunMod
         }
     }
 
-    private static Quaternion AimCorrection(Vector3 bore, Vector3 muzzle, Vector3 pivot, Vector3 target)
+    private static Quaternion LimitedAimTurn(Vector3 bore, Vector3 muzzle, Vector3 pivot, Vector3 target,
+        float limitDegrees, float weight)
     {
-        // Find the point on the unrotated bore ray at the same radius as the target.
-        // Rotating that point onto the target aligns the bore from the moved muzzle.
         var offset = muzzle - pivot;
         var destination = target - pivot;
+        // Inside one rifle length, hold the authored shoulder pose. Fade tracking back in
+        // across the next rifle length so a target crossing the muzzle cannot lever the hands up.
+        float rifleLength = MathF.Max(offset.Length(), 0.01f);
+        float tracking = Math.Clamp(destination.Length() / rifleLength - 1f, 0f, 1f);
+        if (tracking <= 0f) return Quaternion.Identity;
+        weight *= tracking;
+
+        // Find the point on the barrel ray at the target's distance from the pivot.
+        // Inside the muzzle's reach, sight from the shoulder to avoid reversing the arms.
         float along = Vector3.Dot(offset, bore);
         float reach = destination.LengthSquared() - (offset.LengthSquared() - along * along);
-        if (reach >= 0f)
-        {
-            float distance = MathF.Sqrt(reach) - along;
-            if (distance >= 0f && destination.LengthSquared() > 1e-4f)
-            {
-                var from = Vector3.Normalize(offset + distance * bore);
-                var to = Vector3.Normalize(destination);
-                float dot = Vector3.Dot(from, to);
-                if (dot > -0.9999f)
-                    return Quaternion.Normalize(new Quaternion(Vector3.Cross(from, to), 1f + dot));
-            }
-        }
+        float distance = reach >= 0f ? MathF.Sqrt(reach) - along : -1f;
+        var from = distance >= 0f ? Vector3.Normalize(offset + distance * bore) : bore;
+        var to = Vector3.Normalize(destination);
+        float dot = Math.Clamp(Vector3.Dot(from, to), -1f, 1f);
+        var axis = Vector3.Cross(from, to);
+        if (axis.LengthSquared() < 1e-8f) return Quaternion.Identity;
 
-        var turn = Quaternion.Identity;
-        // Turning the chest moves the muzzle too. Refine the alignment from that new position.
-        for (int iteration = 0; iteration < 3; iteration++)
-        {
-            var line = target - (pivot + Vector3.Transform(muzzle - pivot, turn));
-            if (line.LengthSquared() < 1e-4f) return Quaternion.Identity;
-            var forward = Vector3.Transform(bore, turn);
-            var direction = Vector3.Normalize(line);
-            float dot = Vector3.Dot(forward, direction);
-            if (dot < -0.9999f)
-            {
-                var axis = Vector3.Cross(forward, MathF.Abs(forward.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX);
-                turn = Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), MathF.PI) * turn;
-            }
-            else
-            {
-                var correction = Quaternion.Normalize(new Quaternion(Vector3.Cross(forward, direction), 1f + dot));
-                turn = Quaternion.Normalize(correction * turn);
-            }
-        }
-
-        return turn;
+        float angle = MathF.Min(MathF.Acos(dot), limitDegrees * MathF.PI / 180f);
+        return Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), angle * weight);
     }
 }

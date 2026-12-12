@@ -72,34 +72,48 @@ def read_rig(path, wanted):
 
 
 def transfer(stock_path, output_name):
-    _, source_names, source_bind, clips = read_rig(BOLTER / "kenshi40k-fixed-rifle-female.skeleton", CLIPS)
+    carry = "k40k_stand_idle_loop"
+    wanted = CLIPS | {carry}
+    _, source_names, source_bind, clips = read_rig(BOLTER / "kenshi40k-fixed-rifle-female.skeleton", wanted)
     result, names, bind, stock = read_rig(stock_path, {"aimshoot"})
+    prop_parent_basis = quat_mul(inverse(bind["Bip01 R Hand"]), source_bind["Bip01 R Hand"])
     handles = {name: h for h, name in names.items()}
-    if clips.keys() != CLIPS:
+    if clips.keys() != wanted:
         raise ValueError("Missing directional clip")
     for name, clip in clips.items():
+        if name == carry and output_name == "tama-combat-female.skeleton":
+            if any(names.get(h) != bone for h, bone in source_names.items()):
+                raise ValueError("Female carry bone handles do not match")
+            result.extend(clip)
+            continue
         offset = clip.index(b"\n", 6) + 5
         tracks = bytearray()
         for tag, track in chunks(clip, offset):
             if tag != 0x4100:
                 raise ValueError("Expected a bone track")
             bone = source_names[struct.unpack_from("<H", track, 6)[0]]
-            if bone.split()[-1] not in LEG_BONES:
+            if name != carry and bone.split()[-1] not in LEG_BONES:
                 continue
             output = bytearray(track)
             struct.pack_into("<H", output, 6, handles[bone])
             basis = quat_mul(inverse(bind[bone]), source_bind[bone])
             key_offset = 8
             for tag, key in chunks(track, 8):
-                if tag != 0x4110 or len(key) != 38 or any(struct.unpack_from("<3f", key, 26)):
-                    raise ValueError("Expected a rotation-only gait key")
+                if tag != 0x4110 or len(key) != 38:
+                    raise ValueError("Expected a rotation and translation key")
                 delta = struct.unpack_from("<4f", key, 10)
                 rotation = quat_mul(quat_mul(basis, delta), inverse(basis))
                 norm = math.sqrt(sum(v*v for v in rotation))
                 struct.pack_into("<4f", output, key_offset + 10, *(v/norm for v in rotation))
+                translation = struct.unpack_from("<3f", key, 26)
+                if any(translation):
+                    # Ogre translations are expressed in parent space.
+                    origin = basis if bone != "Bip01 Prop2" else prop_parent_basis
+                    moved = quat_mul(quat_mul(origin, (*translation, 0)), inverse(origin))
+                    struct.pack_into("<3f", output, key_offset + 26, *moved[:3])
                 key_offset += len(key)
             tracks.extend(output)
-        result.extend(chunk(0x4000, name.replace("k40k_", "tama_").encode() + b"\n" + clip[offset-4:offset] + tracks))
+        result.extend(chunk(0x4000, (name if name == carry else name.replace("k40k_", "tama_")).encode() + b"\n" + clip[offset-4:offset] + tracks))
 
     aim = stock["aimshoot"]
     offset = aim.index(b"\n", 6) + 5

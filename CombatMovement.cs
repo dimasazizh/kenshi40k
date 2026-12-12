@@ -53,6 +53,8 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
     {
         context.AddSystem("combat-movement", _ => new CombatMovement(), SystemAnchor.Before(StandardParts.Pursuit));
         var harmony = context.Harmony;
+        harmony.Patch(AccessTools.Method(typeof(MovementSystem), "Drive"),
+            prefix: new HarmonyMethod(typeof(CombatMovement), nameof(CapAttackJog)));
         harmony.Patch(AccessTools.Method(typeof(PlayerInterface), nameof(PlayerInterface.Move)),
             prefix: new HarmonyMethod(typeof(CombatMovement), nameof(MarkPlayerMove)));
         harmony.Patch(AccessTools.Method(typeof(MovementSystem), "GiveMove", [typeof(World), typeof(MoveOrder)]),
@@ -65,6 +67,12 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
             postfix: new HarmonyMethod(typeof(CombatMovement), nameof(FaceWhileRunning)));
         harmony.Patch(AccessTools.Method(typeof(AnimationSystem), "PickGait"),
             postfix: new HarmonyMethod(typeof(CombatMovement), nameof(UseRifleTravelGait)));
+    }
+
+    private static void CapAttackJog(ref CharacterHot n, CharacterCold cold, ref MovementSystem.StepState s)
+    {
+        if (cold.InCombat && BolterCarryAnimation.IsAttackingWithRifle(cold, n))
+            s.Desired = MathF.Min(s.Desired, n.WalkSpeed * 1.35f);
     }
 
     internal static void ConfigureShotAnimations(ModDataContext data)
@@ -160,8 +168,7 @@ internal sealed class CombatMovement : ITickSystem, IStateHashed
             {
                 if (retreat && table.TryResolveNext(id, out int slot) &&
                     table.Cold(slot) is { IsPlayer: true } cold &&
-                    cold.Fighter?.Crossbow?.Data.StringId == RifleItems.BolterId &&
-                    (movement.retreats.Contains(id) || cold.InCombat || (combat?.AttackerCount(world, slot) ?? 0) > 0))
+                    BolterCarryAnimation.HasModRifle(cold))
                     movement.retreats.Add(id);
                 else
                     movement.retreats.Remove(id);

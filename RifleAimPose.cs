@@ -12,7 +12,7 @@ namespace Kenshi40K;
 
 public sealed partial class LasgunMod
 {
-    private readonly record struct RifleAim(Vector3 Point, Vector3 Muzzle, long ShotUntil, bool IsBolter);
+    private readonly record struct RifleAim(Vector3 Point, Vector3 Muzzle, bool IsBolter);
     private static readonly ConcurrentDictionary<CharacterId, RifleAim> RifleAims = new();
 
     private static void InstallRifleAim(ModContext context)
@@ -38,11 +38,10 @@ public sealed partial class LasgunMod
     {
         string? weapon = cold.Fighter?.Crossbow?.Data.StringId;
         if (StyleFor(weapon) is not { } style) return;
-        if (RifleAims.TryGetValue(id, out var shot) && world.Tick <= shot.ShotUntil) return;
         var table = world.Characters;
         var target = table.Previous[targetSlot].Position;
         RifleAims[id] = new RifleAim(target + Vector3.UnitY * CombatSystem.AimHeightOf(table.Cold(targetSlot)),
-            style.Muzzle, -1, weapon == RifleItems.BolterId);
+            style.Muzzle, weapon == RifleItems.BolterId);
     }
 
     private static void ClearInactiveAim(World world, int i, ref CombatSlot s, bool fighting)
@@ -100,18 +99,6 @@ public sealed partial class LasgunMod
 
         var rig = scratch.Rig;
         if (rig.Handle("Bip01 Spine2") is not { } chest || rig.Handle("Bip01 Prop2") is not { } rifle) return;
-        if (fittedWeight > 0f && rig.Handle("Bip01 Spine") is { } spine &&
-            rig.Handle("Bip01 L Foot") is { } left && rig.Handle("Bip01 R Foot") is { } right)
-        {
-            var leftFoot = scratch.DerivedPosition[left];
-            var rightFoot = scratch.DerivedPosition[right];
-            float legHeight = MathF.Max(1f, scratch.DerivedPosition[spine].Y - (leftFoot.Y + rightFoot.Y) * 0.5f);
-            float stride = Math.Clamp((leftFoot.Z - rightFoot.Z) / legHeight, -1f, 1f);
-            float radians = Math.Clamp(fittedWeight, 0f, 1f) * (MathF.PI / 180f);
-            var lean = Quaternion.CreateFromAxisAngle(Vector3.UnitX, (7f + 4f * MathF.Abs(stride)) * radians);
-            var twist = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 3f * stride * radians);
-            TurnRifleSubtree(scratch, skin, spine, rifle, twist * lean);
-        }
         var pivot = scratch.DerivedPosition[chest];
         var bore = Vector3.Transform(Vector3.UnitY, scratch.DerivedRotation[rifle]);
         var turn = Quaternion.Identity;

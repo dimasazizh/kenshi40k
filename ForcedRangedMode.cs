@@ -18,12 +18,40 @@ internal static class ForcedRangedMode
     public static void Install(ModContext context)
     {
         var harmony = context.Harmony;
+        harmony.Patch(AccessTools.Method(typeof(CombatSystem), "ChooseDefence"),
+            transpiler: new HarmonyMethod(typeof(ForcedRangedMode), nameof(UseDodgeDefence)));
+        harmony.Patch(AccessTools.Method(typeof(CombatSystem), "FollowArms"),
+            postfix: new HarmonyMethod(typeof(ForcedRangedMode), nameof(EndActiveBlock)));
         harmony.Patch(AccessTools.Method(typeof(Orders), "Apply"),
             prefix: new HarmonyMethod(typeof(ForcedRangedMode), nameof(CycleRanged)));
         harmony.Patch(AccessTools.Method(typeof(OrdersPanel), "BindOrders"),
             postfix: new HarmonyMethod(typeof(ForcedRangedMode), nameof(ColourRangedText)));
         harmony.Patch(AccessTools.Method(typeof(CombatSystem), "ChooseMode"),
             transpiler: new HarmonyMethod(typeof(ForcedRangedMode), nameof(KeepRangedUnderThreat)));
+    }
+
+    internal static bool Active(CharacterCold cold) => cold.IsPlayer && (cold.Orders & RangedFlags) == RangedFlags;
+
+    private static IEnumerable<CodeInstruction> UseDodgeDefence(IEnumerable<CodeInstruction> instructions)
+    {
+        var canBlock = AccessTools.PropertyGetter(typeof(Fighter), nameof(Fighter.CanBlock));
+        var allowed = AccessTools.Method(typeof(ForcedRangedMode), nameof(BlockAllowed));
+        foreach (var instruction in instructions)
+        {
+            yield return instruction;
+            if (!instruction.Calls(canBlock)) continue;
+            // ChooseDefence(world, slot, cold, ...): use the native dodge roll and dodge pool.
+            yield return new CodeInstruction(OpCodes.Ldarg_3);
+            yield return new CodeInstruction(OpCodes.Call, allowed);
+        }
+    }
+
+    private static bool BlockAllowed(bool canBlock, CharacterCold cold) => canBlock && !Active(cold);
+
+    private static void EndActiveBlock(CombatSystem __instance, CharacterCold cold, ref CombatSlot s)
+    {
+        if (s.ReactTech >= 0 && Active(cold) && __instance.Techniques[s.ReactTech] is { IsBlock: true, IsDodge: false })
+            s.ReactTech = -1;
     }
 
     private static bool CycleRanged(World world, SimCommand command)
@@ -64,7 +92,7 @@ internal static class ForcedRangedMode
             var properties = b.Properties.TryGetValue(name, out var current)
                 ? new Dictionary<string, string>(current)
                 : new Dictionary<string, string>();
-            properties["TextColour"] = "ff4040";
+            properties["TextColour"] = "1 0 0";
             b.Properties[name] = properties;
         }
     }

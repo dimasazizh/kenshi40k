@@ -285,8 +285,6 @@ public sealed partial class LasgunMod : IMod, IModDataPhase
             var aim = world.Characters.Previous[shot.Target].Position +
                 Vector3.UnitY * CombatSystem.AimHeightOf(world.Characters.Cold(shot.Target));
             float aimDistance = Math.Max(1f, Vector3.Dot(aim - shot.Position, shot.Direction));
-            RifleAims[shooter] = new RifleAim(shot.Position + shot.Direction * aimDistance, style.Muzzle,
-                world.Tick + (long)Math.Ceiling(0.08f / world.TickSeconds), weaponId == RifleItems.BolterId);
             PendingShots.Enqueue(new VisualShot(shot.Id, shooter, shot.Position, shot.Direction, aimDistance, style));
             while (PendingShots.Count > 16) PendingShots.TryDequeue(out _);
         }

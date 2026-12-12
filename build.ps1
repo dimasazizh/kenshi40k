@@ -22,6 +22,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "The Release build failed with exit code $LASTEXITCODE."
 }
 
+# Older builds reused this version folder and copied the authoring skeleton into it.
+$obsoleteSkeleton = Join-Path $mod 'Bolter/kenshi40k-fixed-rifle-female.skeleton'
+if (Test-Path -LiteralPath $obsoleteSkeleton) { Remove-Item -LiteralPath $obsoleteSkeleton }
 $manifest.version = $Version
 [IO.File]::WriteAllText((Join-Path $mod 'meitou.json'), ($manifest | ConvertTo-Json -Depth 8),
     [Text.UTF8Encoding]::new($false))
